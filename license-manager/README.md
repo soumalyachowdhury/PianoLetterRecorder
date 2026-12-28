@@ -13,7 +13,7 @@ Owner-only Cloudflare web manager, native Python manager, and the existing licen
 
 Private manager: `https://pn-license-manager.piano-lessons-84b215718d.workers.dev/`.
 
-Protect this Worker with Cloudflare Access, production **and** previews, allowing only the owner's verified email `soumalyachowdhury@gmail.com`. Enable the One-time PIN identity provider. The code separately requires Cloudflare's verified `ctx.access` identity to match `OWNER_EMAIL`. A forged email or JWT request header does not authenticate. Until Access is configured, every page and API request returns 403 rather than exposing an unprotected manager.
+Protect this Worker with Cloudflare Access, production **and** previews, allowing only the owner's verified email `soumalyachowdhury@gmail.com`. Enable the One-time PIN identity provider. The code separately checks Cloudflare's verified identity against `OWNER_EMAIL`. On runtimes without `ctx.access`, it verifies the Access JWT with the pinned `jose` library, the exact team issuer and application audience, Cloudflare's signing keys, required claims, expiry and RS256 algorithm. A forged email or JWT request header does not authenticate. Until Access is configured, every page and API request returns 403 rather than exposing an unprotected manager.
 
 Do not protect the public piano-license-service Worker with Access: customer activation and updates must continue working without Cloudflare accounts. Its `/admin/*` endpoints remain protected by the existing owner bearer secret.
 
@@ -79,6 +79,9 @@ The temporary URL can remain stable until a private domain is chosen. Add the ne
 ## Tests
 
 ```text
+cd license-manager/web
+npm ci
+cd ../..
 node --test license-manager/service/tests/*.test.mjs license-manager/web/tests/*.test.mjs
 python -m unittest discover -s license-manager/desktop/tests -p test_access_browser.py -v
 ```

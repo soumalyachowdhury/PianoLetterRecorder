@@ -1,3 +1,4 @@
+import {ownerIdentity} from './auth.js';
 const reply=(v,status=200)=>Response.json(v,{status});
 const headers={
  'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive',
@@ -8,9 +9,8 @@ function secure(response){const h=new Headers(response.headers);for(const [k,v]o
 export default {async fetch(request,env,ctx){
  try{
   // Cloudflare-supplied, verified identity only. A forged email/JWT header is ignored.
-  if(!env.OWNER_EMAIL||!ctx.access?.getIdentity)return secure(reply({error:'Owner sign-in required. Cloudflare Access must protect this Worker.'},403));
-  const identity=await ctx.access.getIdentity();
-  if(identity?.email?.toLowerCase()!==env.OWNER_EMAIL.toLowerCase())return secure(reply({error:'Owner access only'},403));
+  const identity=await ownerIdentity(request,env,ctx);
+  if(!identity)return secure(reply({error:'Owner sign-in required. Cloudflare Access must protect this Worker.'},403));
   const url=new URL(request.url),path=url.pathname;
   if(path==='/api/me')return secure(reply({email:identity.email}));
   if(path.startsWith('/api/')){

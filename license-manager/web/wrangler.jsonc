@@ -7,5 +7,5 @@
  "observability":{"enabled":false},
  "assets":{"directory":"public","binding":"ASSETS","run_worker_first":true},
  "services":[{"binding":"LICENSE_SERVICE","service":"piano-license-service"}],
- "vars":{"OWNER_EMAIL":"soumalyachowdhury@gmail.com"}
+ "vars":{"OWNER_EMAIL":"soumalyachowdhury@gmail.com","ACCESS_TEAM_DOMAIN":"https://broken-heart-0083.cloudflareaccess.com","ACCESS_AUD":"d4402d22109da8f6132f206d321134d8eae1c318534f2433346c1f29c95f4537"}
 }
