@@ -1,3 +1,4 @@
+import {integration,API_PATHS} from './integration.js';
 import {ownerRegister,RegisterConflict} from './owner-register.js';
 import {edgeNetwork,limits,seedUsage,enforceNetwork,contact,usageEvent,reportUsage,pruneUsage,licenseRequest} from './usage.js';
 const FEATURES=['base','lyrics','chords','melody','lessons'];
@@ -81,7 +82,14 @@ export default {async fetch(request,env,ctx){
   if(path==='/releases/latest'&&request.method==='GET'){
     const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));return stub.fetch('https://registry/releases/latest');
   }
-  if(request.method!=='POST'||!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  const integrationAPI=API_PATHS.includes(path);
+  if(integrationAPI){
+    if(request.method!=='POST')return reply({error:'Use POST from your website backend'},405);
+    if(request.headers.has('Origin'))return reply({error:'Backend requests only; browser calls are not allowed'},403);
+    if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
+    if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
+  }
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -129,6 +137,7 @@ export class LicenseRegistry {
         if(limited)return reply({error:'Too many requests. Try again later.'},429);
         if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);
       }
+      if(API_PATHS.includes(path))return reply(await integration(this.state.storage,path,data,now));
       if(path==='/admin/licenses'){
         const rows=await this.state.storage.list({prefix:'license:'});const seats=await this.state.storage.list({prefix:'seat:'});
         return reply({licenses:[...rows.values()].map(r=>({...r,installations:[...seats].filter(([k])=>k.startsWith('seat:'+r.key_hash+':')).map(([k,v])=>({installation:k.split(':')[2],version:v.version||'unknown',first_seen:v.first_seen||v.last_seen,last_seen:v.last_seen}))}))});

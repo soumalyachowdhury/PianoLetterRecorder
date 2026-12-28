@@ -29,7 +29,9 @@ export async function ownerRegister(storage,path,data,now){
   const r=await storage.get('owner-register:'+data.key_hash);return {row:r?visible(r):null};
  }
  const {row,kh,expiry}=await normalizeRow(data.row);
- return storage.transaction(async tx=>{
+ return storage.transaction(tx=>saveManagedRow(tx,path,data,{row,kh,expiry},now));
+}
+export async function saveManagedRow(tx,path,data,{row,kh,expiry},now){
   const name='owner-register:'+kh,previous=await tx.get(name);revision(data,previous);
   const policy=await tx.get('license:'+kh);
   if(path==='/admin/manage-license'){
@@ -44,5 +46,4 @@ export async function ownerRegister(storage,path,data,now){
   const value={row,key_hash:kh,revision:(previous?.revision||0)+1,updated_at:now};
   await tx.put(name,value);
   return {saved:true,published:path==='/admin/manage-license',row:visible(value)};
- });
 }

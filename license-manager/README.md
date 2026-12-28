@@ -87,3 +87,7 @@ python -m unittest discover -s license-manager/desktop/tests -p test_access_brow
 ```
 
 Tests use synthetic identities and register rows. Production has no authentication bypass for local previews or tests.
+
+## Website backend API
+
+See [API.md](API.md) for separately authenticated, idempotent license creation and upgrades from a trusted website backend. Payments/guest eligibility are verified by that backend, not by browser flags.
