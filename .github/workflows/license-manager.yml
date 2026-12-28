@@ -17,6 +17,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Install pinned web authentication and deployment dependencies
+        run: npm ci --ignore-scripts
+        working-directory: license-manager/web
       - name: Verify service, quotas, private register and owner authentication
         run: node --test license-manager/service/tests/*.test.mjs license-manager/web/tests/*.test.mjs
       - name: Verify browser code syntax
