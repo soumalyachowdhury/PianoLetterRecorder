@@ -1,0 +1,69 @@
+name: License Manager - test, build and deploy
+on:
+  push:
+    branches: [license-manager-cloud]
+    paths: ['license-manager/**', '.github/workflows/license-manager.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-license-manager
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify service, quotas, private register and owner authentication
+        run: node --test license-manager/service/tests/*.test.mjs license-manager/web/tests/*.test.mjs
+      - name: Verify browser code syntax
+        run: node --check license-manager/web/public/app.js
+  owner-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Test owner editing, same-key upgrades and searchable reports
+        run: python -m unittest discover -s license-manager/desktop/tests -p test_access_browser.py -v
+      - name: Build credential-free owner manager
+        run: |
+          python -m pip install pyinstaller==6.22.3
+          python -m PyInstaller --noconfirm --windowed --name "PN License Manager" license-manager/desktop/publisher.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PN-License-Manager-Windows-source-only-config-required
+          path: dist/PN License Manager/
+          retention-days: 7
+  deploy:
+    needs: [test, owner-windows]
+    if: vars.PN_LICENSE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.PN_CLOUDFLARE_DEPLOY_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.PN_CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: license-manager/web/package-lock.json
+      - name: Require scoped deployment credentials
+        shell: bash
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Set the PN_CLOUDFLARE_DEPLOY_TOKEN repository secret.'; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Set PN_CLOUDFLARE_ACCOUNT_ID.'; exit 1; }
+      - run: npm ci --ignore-scripts
+        working-directory: license-manager/web
+      - name: Deploy service without changing saved licenses or release feed
+        working-directory: license-manager/web
+        run: npx wrangler deploy --config ../service/wrangler.jsonc
+      - name: Deploy private web manager (requires verified Access identity)
+        working-directory: license-manager/web
+        run: npx wrangler deploy
