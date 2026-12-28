@@ -1,0 +1,200 @@
+import {ownerRegister,RegisterConflict} from './owner-register.js';
+import {edgeNetwork,limits,seedUsage,enforceNetwork,contact,usageEvent,reportUsage,pruneUsage,licenseRequest} from './usage.js';
+const FEATURES=['base','lyrics','chords','melody','lessons'];
+const enc=new TextEncoder();
+const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+async function hash(value){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+function sorted(value){return Array.isArray(value)?value.map(sorted):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])])):value;}
+const canonical=value=>JSON.stringify(sorted(value)).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+const random=()=>[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function equal(a,b){return await hash(String(a))===await hash(String(b));}
+class Denied extends Error{}
+
+export default {async fetch(request,env,ctx){
+  const path=new URL(request.url).pathname;
+  if(path==='/mobile')return Response.redirect(new URL('/mobile/',request.url),302);
+  if((path==='/mobile/'||/^\/mobile\/0\.1\.[0-3]\//.test(path))&&['GET','HEAD'].includes(request.method)){
+    const stable=path==='/mobile/',mobileVersion=stable?'0.1.1':path.split('/')[2];const tail=stable?'index.html':path.slice(('/mobile/'+mobileVersion+'/').length)||'index.html';
+    if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(tail)||tail.includes('..')||!env.RELEASE_FILES)return reply({error:'File unavailable'},404);
+    const object=await env.RELEASE_FILES.get('mobile-web/'+mobileVersion+'/'+tail);
+    if(!object)return reply({error:'File unavailable'},404);
+    const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',txt:'text/plain; charset=utf-8',sf2:'application/octet-stream'};
+    const headers=new Headers({'Content-Type':types[tail.split('.').pop()]||'application/octet-stream','Content-Length':String(object.size),'ETag':object.httpEtag,'X-Content-Type-Options':'nosniff','Cache-Control':tail==='index.html'?'no-cache':'public, max-age=86400','Referrer-Policy':'same-origin'});
+    if(stable){headers.delete('Content-Length');headers.set('Cache-Control','no-cache');return new Response(request.method==='HEAD'?null:(await object.text()).replace('<head>','<head><base href="/mobile/'+mobileVersion+'/">'),{headers});}
+    return new Response(request.method==='HEAD'?null:object.body,{headers});
+  }
+  if(['/download/windows','/download/mac'].includes(path)&&['GET','HEAD'].includes(request.method)){
+    const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1')),data=await(await stub.fetch('https://registry/releases/latest')).json(),key=path.endsWith('windows')?'windows-x64':'mac-universal',url=data.release?.payload?.artifacts?.[key]?.url;
+    if(!url)return reply({error:'Installer temporarily unavailable'},503);
+    return new Response(null,{status:302,headers:{Location:url,'Cache-Control':'no-store'}});
+  }
+  if(['/download/help','/download/chord-guide'].includes(path)&&['GET','HEAD'].includes(request.method)){
+    const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1')),data=await(await stub.fetch('https://registry/releases/latest')).json(),v=data.release?.payload?.version;
+    if(!v||!/^\d+(?:\.\d+){1,3}$/.test(v))return reply({error:'Guide temporarily unavailable'},503);
+    const suffix=path==='/download/help'?'Feature-and-Help':'Chord-Pads';
+    return new Response(null,{status:302,headers:{Location:'/downloads/releases/'+v+'/Piano-Letter-Recorder-'+v+'-'+suffix+'-Guide.pdf','Cache-Control':'no-store'}});
+  }
+  if(path==='/download/android')return new Response(null,{status:302,headers:{Location:'/downloads/releases/0.1.1/Piano-Letter-Recorder-Mobile-0.1.1-Preview.apk','Cache-Control':'no-store'}});
+  if(path==='/download/ios'){
+    if(env.PUBLIC_TESTFLIGHT_URL&&/^https:\/\/testflight.apple.com\/join\/[A-Za-z0-9]+$/.test(env.PUBLIC_TESTFLIGHT_URL))return new Response(null,{status:302,headers:{Location:env.PUBLIC_TESTFLIGHT_URL,'Cache-Control':'no-store'}});
+    return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>iPhone and iPad testing</title><main style="font:18px/1.7 system-ui;max-width:650px;margin:10vh auto;padding:24px"><h1>iPhone and iPad testing</h1><p>The app is available to invited testers in TestFlight. A shared public invitation is being prepared for Apple beta review.</p><p>Existing testers: open TestFlight and tap Update. New testers: contact <a href="mailto:soumalyachowdhury@gmail.com">soumalyachowdhury@gmail.com</a> for an invitation. Personal invitations cannot be reused as public download links.</p><p><a href="/">Back to downloads</a></p></main>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+  }
+  if(path==='/privacy'&&request.method==='GET')return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>License and usage privacy</title><main style="font:17px/1.65 system-ui;max-width:800px;margin:40px auto;padding:20px"><h1>License and usage privacy</h1><p>License checks send the license identifier, a random installation ID, app version, platform and UTC check time. Your public connection IP is processed for network-based license limits. Updated apps disclose this before activation. An installation ID counts an app installation, not a physical device; public IPs count networks, not people or devices. MAC addresses are not collected or inferred.</p><p>Optional Share usage reporting is off by default. If enabled, the publisher receives session starts, foreground/active minutes, successful in-app update downloads, and approximate IP-based city/region/country. City may be wrong or reflect a VPN or mobile carrier. No GPS, postal address, personal-name lookup, microphone audio, notes, song titles or recordings are sent.</p><p>Recent IP/location details are visible for up to 30 days and removed by periodic cleanup. Daily usage is retained for 90 days. Registered network identifiers used for license enforcement remain until the owner releases them. Aggregate license/check counts and previously shared usage totals remain for license administration. You can turn off optional usage sharing in License; it stops future reports and removes optional detailed history for that installation. Required licensing checks still operate. Aggregate request counters include validly formed activation, refresh and deactivation requests claiming a known license, including retries or denied requests; these are not app-use counts. Malformed and rate-limited requests are excluded. Last successful license checks and optional usage reports have separate timestamps.</p><p>Initial public website downloads cannot be attributed to a license before activation. Offline use is not inferred. Restoring or clearing app data may create a new installation ID; ordinary updates keep the saved ID.</p><p>Only the authenticated license owner can access reports. Customer names appear only if the owner records them in their private register or the customer provides them.</p><p>Contact <a href="mailto:soumalyachowdhury@gmail.com">soumalyachowdhury@gmail.com</a> for license or privacy requests.</p><p><a href="/">Downloads</a></p></main>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+  if(path==='/'&&request.method==='GET'){
+    const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));const data=await (await stub.fetch('https://registry/releases/latest')).json();
+    const release=data.release?.payload;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const demoKey=/^PN-[A-F0-9]{32}$/.test(env.PUBLIC_DEMO_KEY||'')?env.PUBLIC_DEMO_KEY:'Ask the owner for a demo key';
+    const demo=`<div class="card" style="border-color:#65d0bf"><h2>Download and try the demo</h2><p><strong>Free demo key - all five features enabled</strong></p><p>Copy this key:</p><code style="display:block;padding:18px;background:#0a121b;color:#65d0bf;font-size:20px;word-break:break-all;user-select:all">${demoKey}</code><ol><li>Download the full <strong>Windows</strong> or <strong>Mac</strong> installer above.</li><li>Install and open Piano Letter Recorder.</li><li>Click <strong>License</strong> at the top, or <strong>Help → License and enabled features</strong>.</li><li>Paste the key and click <strong>Activate / upgrade license</strong>.</li></ol><p>Includes instruments, rhythm, voice and exports; lyrics; chord and note transcription; partner lessons and comparison.</p><p><strong>Three-month demo offer. Fixed expiry: March 9, 2027 at 00:00 UTC.</strong> This shared key can be used by multiple demo users. It does not restart a fresh three-month period on each installation.</p></div>`;
+    const tutorial=`<div class="card" id="tutorial827">
+      <h2>Desktop walkthrough</h2>
+      <p>Watch the full workflow, including the full-width studio, optional track hiding, and the transcription Wait / Cancel prompt. About four and a half minutes. The new ten-pad controls and repeat options are covered in the current guides below.</p>
+      <video controls playsinline preload="metadata" style="width:100%;border-radius:8px" src="/downloads/releases/8.27/Piano-Letter-Recorder-8.27-Tutorial.mp4"></video>
+      <p><a class="button" href="/downloads/releases/8.27/Piano-Letter-Recorder-8.27-Tutorial.mp4">Download the workflow tutorial</a></p>
+      <p>Chapters: keyboard 0:13 · Record 0:30 · notation 0:50 · scale/raga 1:07 · chord pads 1:22 · rhythm 1:42 · voice 1:57 · audio reference 2:13 · partner Send / Accept 2:33 · comparison 3:08 · track visibility 3:24 · Wait / Cancel 3:49.</p>
+      <p><a style="color:#65d0bf" href="/download/help">Download the updated illustrated help guide (PDF)</a></p>
+      <p><a style="color:#65d0bf" href="/download/chord-guide">Download the updated chord-pad guide (PDF)</a></p>
+      <p>Use the demo key and activation steps above. Create content or a video, post it on your timeline, then email the post link to <a style="color:#65d0bf" href="mailto:soumalyachowdhury@gmail.com">soumalyachowdhury@gmail.com</a> for review. Rewards apply to accepted content.</p>
+    </div>`;
+    const buttons=release?Object.entries(release.artifacts).map(([target,a])=>`<a class="button" href="/download/${target==='windows-x64'?'windows':'mac'}">Download ${target==='windows-x64'?'Windows installer':'Mac installer'}</a>`).join(' '):'<p>The first release is being prepared.</p>';
+    const mobile=`<div class="card"><h2>Phone and tablet preview</h2><p>Full-width vertical layout with optional track hiding: swipe the controls above the tracks, chord pads and keyboard, or use the left/right arrows. Includes chord pads, strumming and arpeggio patterns, local MIDI recording, instrument playback, key locks, audio import, voice recording, project saving and worksheet exports.</p><a class="button" href="/mobile/">Open browser preview</a><a class="button" href="/download/ios">iPhone / iPad testing</a><a class="button" href="/download/android">Download Android preview</a><p>Android: open the APK on your device and approve installation from your browser when Android asks. Requires Android 7 or later. Use the demo key below, then tap Sound. USB MIDI, microphone timing and touch gestures still need testing on real devices.</p><p><strong>iPhone / iPad:</strong> install through TestFlight using your invitation. Existing testers can tap Update in TestFlight. The button above always leads to the current testing instructions; a shared public link will appear there after Apple beta review.</p><p>This is an early mobile edition with fewer features than the full desktop app. Internet partner lessons, audio-to-note/word transcription and MP4 export are not included. Use the Windows and Mac installers above for the full desktop edition.</p><p><a style="color:#65d0bf" href="/downloads/releases/0.1.1/Piano-Letter-Recorder-Mobile-0.1.1-Readme.txt">Mobile setup and testing notes</a></p></div>`;
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Piano Letter Recorder downloads</title><style>body{margin:0;background:#101923;color:#edf4f8;font:17px system-ui;line-height:1.65}main{max-width:820px;margin:8vh auto;padding:30px}h1{font-size:40px;line-height:1.15}.tag{color:#65d0bf}.button{display:inline-block;background:#65d0bf;color:#10202a;padding:13px 20px;border-radius:8px;margin:12px 10px 12px 0;font-weight:700;text-decoration:none}pre{white-space:pre-wrap;font:inherit;color:#c6d5df}.card{border:1px solid #334654;padding:24px;border-radius:12px;margin-top:28px}small{color:#b9c8d1}</style><main><div class="tag">DESKTOP MUSIC STUDIO</div><h1>Piano Letter Recorder</h1><p>Record MIDI, work with rhythm and vocals, generate alphabetic music sheets, and practice with a partner.</p>${buttons}<p>Bookmark this page: its address and download buttons stay the same when updates are published.</p><p>Full installers for new users and existing installations. Ask the app owner for a license key; enter it in <strong>License → Activate / upgrade license</strong> after installation.</p>${mobile}${demo}${tutorial}<div class="card"><h2>What’s new</h2><pre>${escape((release?.notes||'Release preparation is in progress.').replace(/\b\d+\.\d+(?:\.\d+)?\b/g,''))}</pre></div><div class="card"><h2>Installing and updating</h2><p>Windows: open the downloaded Setup file. Mac: unzip the download and run Install Piano Recorder.command. The Mac installer includes Intel and Apple Silicon runtimes.</p><p>Save your project and close the app before an update. Check for updates from Help → Product updates / installation history and download updates directly.</p><small>Mac build is unsigned and not notarized; macOS may require explicit approval. It has not been tested on physical Mac hardware here. Audio transcription is approximate and is best with a clear solo voice or instrument.</small></div><p><small>License checks use an installation ID, version and connection metadata for license limits. Optional usage sharing is controlled in the app. <a href="/privacy">License and usage privacy</a>. Recordings are not uploaded to this license or update service. No Cloudflare account is needed by app users.</small></p></main></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'}});
+  }
+  if(path==='/health'&&request.method==='GET')return reply({service:'piano-license-service',status:'up',version:1});
+  if(path.startsWith('/downloads/')&&['GET','HEAD'].includes(request.method)){
+    const key=decodeURIComponent(path.slice('/downloads/'.length));
+    if(!/^releases\/[0-9]+(?:\.[0-9]+){1,3}\/[A-Za-z0-9_.-]+$/.test(key)||!env.RELEASE_FILES)return reply({error:'File unavailable'},404);
+    const object=await env.RELEASE_FILES.get(key);
+    if(!object){
+      const index=await env.RELEASE_FILES.get(key+'.parts.json');if(!index)return reply({error:'File unavailable'},404);
+      const info=await index.json();const stream=new FixedLengthStream(info.bytes);
+      if(request.method!=='HEAD')ctx.waitUntil((async()=>{
+        try{
+          for(const part of info.parts){const item=await env.RELEASE_FILES.get(part);if(!item)throw Error('Missing release part');await item.body.pipeTo(stream.writable,{preventClose:true});}
+          await stream.writable.getWriter().close();
+        }catch(e){await stream.writable.abort(e);}
+      })());
+      return new Response(request.method==='HEAD'?null:stream.readable,{headers:{'Content-Type':'application/zip','Content-Length':String(info.bytes),'Cache-Control':'public, max-age=2592000, immutable','Content-Disposition':'attachment; filename="'+key.split('/').pop()+'"','X-Content-Type-Options':'nosniff'}});
+    }
+    const headers=new Headers();object.writeHttpMetadata(headers);headers.set('Content-Length',String(object.size));headers.set('ETag',object.httpEtag);headers.set('Cache-Control','public, max-age=2592000, immutable');headers.set('X-Content-Type-Options','nosniff');headers.set('Content-Disposition','attachment; filename="'+key.split('/').pop()+'"');
+    return new Response(request.method==='HEAD'?null:object.body,{headers});
+  }
+  if(path==='/releases/latest'&&request.method==='GET'){
+    const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));return stub.fetch('https://registry/releases/latest');
+  }
+  if(request.method!=='POST'||!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
+  if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
+  if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
+  const raw=await request.text();if(enc.encode(raw).length>16384)return reply({error:'Request too large'},413);
+  let data;try{data=JSON.parse(raw);if(!data||Array.isArray(data)||typeof data!=='object')throw Error();}catch{return reply({error:'JSON object required'},400);}
+  const network=edgeNetwork(request);if(network)network.id=await hash('network-v1|'+env.SIGNING_KEY+'|'+network.ip);
+  const bucket=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
+  const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
+  return stub.fetch('https://registry'+path,{method:'POST',body:JSON.stringify({data,bucket,network}),headers:{'Content-Type':'application/json'}});
+}};
+
+export class LicenseRegistry {
+  constructor(state,env){this.state=state;this.env=env;this.signer=null;}
+  async alarm(){
+    const now=Math.floor(Date.now()/1000);const rows=await this.state.storage.list({prefix:'limit:'});
+    const expired=[...rows].filter(([,v])=>v.until<=now).map(([k])=>k);
+    if(expired.length)await this.state.storage.delete(expired);
+    await pruneUsage(this.state.storage,now);await this.state.storage.setAlarm(Date.now()+600000);
+  }
+  async signed(payload){
+    if(!this.signer){const der=this.env.SIGNING_KEY.replace(/-----[^-]+-----/g,'').replace(/\s/g,'');this.signer=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(der),c=>c.charCodeAt(0)),{name:'Ed25519'},false,['sign']);}
+    const bytes=new Uint8Array(await crypto.subtle.sign('Ed25519',this.signer,enc.encode(canonical(payload))));
+    return {payload,signature:btoa(String.fromCharCode(...bytes))};
+  }
+  async fetch(request){
+    try{
+      if(new URL(request.url).pathname==='/releases/latest'){
+        const release=await this.state.storage.get('release:stable');return reply(release?{release:await this.signed(release)}:{available:false});
+      }
+      const path=new URL(request.url).pathname;const {data,bucket,network}=await request.json();const now=Math.floor(Date.now()/1000);
+      if(path==='/admin/release'){
+        if(data.product!=='piano-letter-recorder'||!/^\d+(?:\.\d+){1,3}$/.test(data.version)||typeof data.notes!=='string'||data.notes.length>6000||!data.artifacts||!Object.keys(data.artifacts).length)throw new TypeError('Invalid release');
+        for(const [target,a] of Object.entries(data.artifacts)){
+          if(!['windows-x64','mac-universal'].includes(target)||!/^https:\/\//.test(a.url)||!Number.isSafeInteger(a.bytes)||a.bytes<1000||a.bytes>2000000000||!/^[-A-Za-z0-9_.]+$/.test(a.filename)||!/^([a-f0-9]{64})$/.test(a.sha256))throw new TypeError('Invalid installer artifact');
+        }
+        const release={product:data.product,version:data.version,notes:data.notes,artifacts:data.artifacts,published_at:now};
+        await this.state.storage.put('release:stable',release);return reply({published:true,release:await this.signed(release)});
+      }
+      if(!path.startsWith('/admin/')){
+        const limited=await this.state.storage.transaction(async tx=>{
+          const name='limit:'+bucket+(path==='/usage'?':usage':':license');const limit=await tx.get(name);
+          if(limit&&limit.until>now&&limit.hits>=(path==='/usage'?3000:300))return true;
+          await tx.put(name,{hits:limit&&limit.until>now?limit.hits+1:1,until:limit&&limit.until>now?limit.until:now+600});return false;
+        });
+        if(limited)return reply({error:'Too many requests. Try again later.'},429);
+        if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);
+      }
+      if(path==='/admin/licenses'){
+        const rows=await this.state.storage.list({prefix:'license:'});const seats=await this.state.storage.list({prefix:'seat:'});
+        return reply({licenses:[...rows.values()].map(r=>({...r,installations:[...seats].filter(([k])=>k.startsWith('seat:'+r.key_hash+':')).map(([k,v])=>({installation:k.split(':')[2],version:v.version||'unknown',first_seen:v.first_seen||v.last_seen,last_seen:v.last_seen}))}))});
+      }
+      if(['/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license'].includes(path))return reply(await ownerRegister(this.state.storage,path,data,now));
+      if(path==='/admin/usage')return reply(await reportUsage(this.state.storage,data,now));
+      if(path==='/admin/release-network'){
+        if(!/^[a-f0-9]{64}$/.test(data.key_hash||'')||!/^[a-f0-9]{64}$/.test(data.network_id||''))throw new TypeError('Select a registered network');
+        await this.state.storage.delete('network:'+data.key_hash+':'+data.network_id);return reply({released:true});
+      }
+      if(path==='/admin/upsert'){
+        if(!/^[a-f0-9]{64}$/.test(data.key_hash)||!/^[-A-Za-z0-9_]{1,80}$/.test(data.license_id)||!['active','revoked','draft'].includes(data.status)||!Array.isArray(data.features)||data.features.some(f=>!FEATURES.includes(f))||!Number.isInteger(data.max_devices)||data.max_devices<1||data.max_devices>20||(data.expiry!==null&&(!Number.isFinite(data.expiry)||data.expiry<0)))throw new TypeError('Invalid license record');
+        const previous=await this.state.storage.get('license:'+data.key_hash);
+        if(data.public_demo!==undefined&&typeof data.public_demo!=='boolean')throw new TypeError('Invalid demo flag');
+        const publicDemo=data.public_demo??previous?.public_demo??false;
+        if(publicDemo&&data.expiry===null)throw new TypeError('A shared public demo requires an expiry date');
+        const policy=limits(data,previous);
+        const record={...policy,key_hash:data.key_hash,license_id:data.license_id,status:data.status,features:[...new Set(data.features)],max_devices:data.max_devices,expiry:data.expiry,public_demo:publicDemo};
+        await this.state.storage.transaction(tx=>seedUsage(tx,data.key_hash));await this.state.storage.put('license:'+data.key_hash,record);return reply({saved:true,license:record});
+      }
+      const install=data.installation;if(!/^[a-f0-9]{32}$/.test(install))throw new TypeError('Invalid installation identifier');
+      const key=String(data.license_key||'').trim().toUpperCase();
+      const kh=path==='/activate'?await hash(key):data.key_hash;
+      if(!/^[a-f0-9]{64}$/.test(kh||''))throw new Denied('License is not active or has expired.');
+      await licenseRequest(this.state.storage,kh,path,now);
+      const secret=path==='/activate'?random():null;
+      const secretHash=await hash(secret||String(data.activation_secret||''));
+      const result=await this.state.storage.transaction(async tx=>{
+        const record=await tx.get('license:'+kh);
+        // Seat release works even after expiry/revocation.
+        const seatKey='seat:'+kh+':'+install;const seat=await tx.get(seatKey);
+        if(path==='/deactivate'){
+          if(!seat||!await equal(seat.secret_hash,secretHash))throw new Denied('Activation is not valid.');
+          await contact(tx,kh,install,path,data,network,now);await tx.delete(seatKey);return {deactivated:true};
+        }
+        if(path==='/usage'){
+          if(!seat||!await equal(seat.secret_hash,secretHash))throw new Denied('Activation is not valid.');
+          if(data.event!=='opt_out'&&(!record||record.status!=='active'||record.expiry!==null&&record.expiry<=now))throw new Denied('License is not active.');
+          return {usage:await usageEvent(tx,kh,install,data,network,now)};
+        }
+        if(!record||record.status!=='active'||record.expiry!==null&&record.expiry<=now)throw new Denied('License is not active or has expired.');
+        const totals=await seedUsage(tx,kh);
+        if(path==='/activate'&&record.max_activations>0&&!await tx.get('usage:'+kh+':'+install)&&totals.installations>=record.max_activations)throw new Denied('The lifetime activation/restoration allowance is used. Ask the license owner to increase it.');
+        await enforceNetwork(tx,record,kh,network,data,now,Denied);
+        await contact(tx,kh,install,path,data,network,now);
+        if(path==='/activate'){
+          if(!record.public_demo&&record.limit_mode!=='public_ips'){
+            const seats=await tx.list({prefix:'seat:'+kh+':'});
+            if(!seat&&seats.size>=record.max_devices)throw new Denied('This license has reached its device limit. Deactivate another computer first.');
+          }
+          await tx.put(seatKey,{secret_hash:secretHash,first_seen:seat?.first_seen||now,last_seen:now,version:/^\d+(?:\.\d+){1,3}$/.test(data.app_version||'')?data.app_version:'unknown'});
+        }else{
+          if(!seat||!await equal(seat.secret_hash,secretHash))throw new Denied('Activation is not valid. Activate the license again.');
+          await tx.put(seatKey,{...seat,last_seen:now,version:/^\d+(?:\.\d+){1,3}$/.test(data.app_version||'')?data.app_version:seat.version||'unknown'});
+        }
+        return {payload:{product:'piano-letter-recorder',license_id:record.license_id,installation:install,features:record.features,issued_at:now,valid_until:Math.min(now+604800,record.expiry??now+604800)}};
+      });
+      if(result.usage)return reply(result.usage);
+      if(result.deactivated)return reply(result);
+      const response={token:await this.signed(result.payload),key_hash:kh};if(secret)response.activation_secret=secret;
+      return reply(response);
+    }catch(e){
+      if(e instanceof RegisterConflict)return reply({error:e.message,conflict:true},409);
+      if(e instanceof Denied)return reply({error:e.message,denied:true},403);
+      if(e instanceof TypeError)return reply({error:e.message},400);
+      return reply({error:'License service temporarily unavailable. Try again later.'},503);
+    }
+  }
+}

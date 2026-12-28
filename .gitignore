@@ -1,0 +1,13 @@
+**/node_modules/
+**/.wrangler/
+**/__pycache__/
+**/.dev.vars*
+**/publisher.json
+**/licenses*.json
+**/*.csv
+**/*.p8
+**/*.p12
+**/*.pem
+**/*.key
+**/dist/
+**/build/

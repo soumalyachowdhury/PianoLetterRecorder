@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+.dev.vars*
+publisher.json
+licenses.json
+*.p8
+*.p12
+*.pem
+*.key
+*.csv
+dist/
+build/
