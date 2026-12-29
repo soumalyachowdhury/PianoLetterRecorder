@@ -33,16 +33,38 @@ function usageDetail(row){const d=reports.get(row.key_hash),c=d.requests||{};$('
 $('#usage-search').addEventListener('input',renderUsage);$('#group').addEventListener('change',renderUsage);
 
 let transactionRows=[],transactionNext=null,transactionGeneration=0,transactionBusy=false,transactionLoaded=false,transactionController=null,transactionTimer;
+const tabNames=['licenses','transactions','pricing'];
 function switchSection(name){
- const history=name==='transactions';
- for(const [id,active]of [['licenses',!history],['transactions',history]]){const tab=$('#'+id+'-tab');tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;$('#'+id+'-panel').hidden=!active;}
- $('#status').hidden=history;
- if(history&&!transactionLoaded)loadTransactions(true);
+ for(const id of tabNames){const active=id===name,tab=$('#'+id+'-tab');tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;$('#'+id+'-panel').hidden=!active;}
+ $('#status').hidden=name!=='licenses';
+ if(name==='transactions'&&!transactionLoaded)loadTransactions(true);
+ if(name==='pricing'&&!pricingCatalog)loadPricing();
 }
-for(const id of ['licenses','transactions']){
+for(const id of tabNames){
  $('#'+id+'-tab').addEventListener('click',()=>switchSection(id));
- $('#'+id+'-tab').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const target=e.key==='Home'?'licenses':e.key==='End'?'transactions':id==='licenses'?'transactions':'licenses';switchSection(target);$('#'+target+'-tab').focus();}});
+ $('#'+id+'-tab').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const target=e.key==='Home'?tabNames[0]:e.key==='End'?tabNames.at(-1):tabNames[(tabNames.indexOf(id)+(e.key==='ArrowLeft'?2:1))%3];switchSection(target);$('#'+target+'-tab').focus();}});
 }
+let pricingCatalog=null,pricingBusy=false;
+const terms=['monthly','yearly','lifetime'];
+function renderPricing(){
+ const body=$('#pricing-body');body.replaceChildren();
+ for(const [key,label] of Object.entries(FEATURES)){
+  const tr=document.createElement('tr');tr.append(text('th',label));
+  for(const term of terms){const td=document.createElement('td'),i=document.createElement('input');i.type='number';i.min='0';i.max='100000';i.step='0.01';i.name=key+'-'+term;i.setAttribute('aria-label',label+' '+term+' USD');const val=pricingCatalog.prices[key][term];i.value=val===null?'':(val/100).toFixed(2);i.placeholder='Not offered';td.append(i);tr.append(td);}
+  body.append(tr);
+ }
+}
+async function loadPricing(){
+ if(pricingBusy)return;pricingBusy=true;$('#pricing-save').disabled=true;$('#pricing-status').textContent='Loading prices…';
+ try{pricingCatalog=await api('pricing');renderPricing();$('#pricing-status').textContent='Loaded. Enter prices and publish when ready.';$('#pricing-save').disabled=false;}catch(e){$('#pricing-status').textContent=e.message;}finally{pricingBusy=false;}
+}
+$('#pricing-refresh').addEventListener('click',loadPricing);
+$('#pricing-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(pricingBusy||!pricingCatalog)return;
+ const prices={};for(const key of Object.keys(FEATURES)){prices[key]={};for(const term of terms){const v=e.currentTarget.elements.namedItem(key+'-'+term).value;prices[key][term]=v===''?null:Math.round(Number(v)*100);}}
+ pricingBusy=true;$('#pricing-save').disabled=true;$('#pricing-status').textContent='Publishing…';
+ try{pricingCatalog=await api('pricing-save',{currency:'USD',revision:pricingCatalog.revision,prices});renderPricing();$('#pricing-status').textContent='Published. Checkout is not enabled yet.';}catch(err){$('#pricing-status').textContent=err.message;}finally{pricingBusy=false;$('#pricing-save').disabled=false;}
+});
 const historyKinds={purchase:'Purchase',upgrade:'Purchase / upgrade',license_issued:'License issued',feature_change:'Feature change (no new payment)',imported_purchase:'Imported purchase metadata',imported_purchase_conflict:'Imported conflicting transaction ID'};
 function transactionMoney(row){
  if(row.amount_paid_minor==null)return 'Not supplied';
@@ -70,3 +92,6 @@ $('#transaction-refresh').addEventListener('click',()=>loadTransactions(true));$
 $('#transaction-search').addEventListener('input',()=>{clearTimeout(transactionTimer);transactionTimer=setTimeout(()=>loadTransactions(true),300);});
 
 try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)throw Error('Owner sign-in required. Reload to sign in.');const me=await r.json();$('#identity').textContent=me.email;await load();}catch(e){status(e.message);$('#save').disabled=true;}
+
+
+if(location.hash==='#pricing')switchSection('pricing');
