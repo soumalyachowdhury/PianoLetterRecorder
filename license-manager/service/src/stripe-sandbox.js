@@ -46,7 +46,7 @@ export function quote(catalog,data,existing){
  return {features:FEATURE_KEYS.filter(f=>data.features.includes(f)),term:data.term,renew:data.renew,total,amounts:Object.fromEntries(data.features.map((f,i)=>[f,amounts[i]])),revision:catalog.revision};
 }
 export function checkoutForm(order){
- const f=new URLSearchParams();const recurring=order.renew;f.set('mode',recurring?'subscription':'payment');f.set('success_url',ORIGIN+'/?sandbox_session={CHECKOUT_SESSION_ID}#sandbox');f.set('cancel_url',ORIGIN+'/#sandbox');f.set('customer_email',OWNER);f.set('client_reference_id',order.id);f.set('metadata[sandbox_order]',order.id);f.set('payment_method_types[0]','card');f.set('adaptive_pricing[enabled]','false');
+ const f=new URLSearchParams();const recurring=order.renew;f.set('mode',recurring?'subscription':'payment');f.set('success_url',ORIGIN+'/?sandbox_session={CHECKOUT_SESSION_ID}#sandbox');f.set('cancel_url',ORIGIN+'/#sandbox');f.set('customer_email',OWNER);f.set('client_reference_id',order.id);f.set('metadata[sandbox_order]',order.id);f.set('allowed_payment_method_types[0]','card');f.set('adaptive_pricing[enabled]','false');
  if(recurring)f.set('subscription_data[metadata][sandbox_order]',order.id);
  order.features.forEach((feature,i)=>{const k='line_items['+i+']';f.set(k+'[quantity]','1');f.set(k+'[price_data][currency]','usd');f.set(k+'[price_data][unit_amount]',String(order.amounts[feature]));f.set(k+'[price_data][product_data][name]','TEST - Piano Letter Recorder: '+NAMES[feature]);if(recurring)f.set(k+'[price_data][recurring][interval]',order.term==='monthly'?'month':'year');});
  return f;
