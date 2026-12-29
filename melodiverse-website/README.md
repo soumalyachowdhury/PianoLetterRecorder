@@ -1,19 +1,22 @@
 # Melodiverse website
 
-Production domain: https://sound.melodiverse.cc
+Production website: https://sound.melodiverse.cc
 
-This directory contains the complete static website (HTML, CSS, and original image assets). Keep the static web root at `melodiverse-website/dist/`. No build step is necessary.
-
-## Deployment
-- Branch: `melodiverse-website`
+## Source
+- Repository branch: `melodiverse-website`
+- Static website directory: `melodiverse-website/dist/`
 - Cloudflare Pages project: `melodiverse-website`
-- Production branch of the Pages project: `melodiverse-website`
-- GitHub Actions workflow: `.github/workflows/melodiverse-website.yml`
 
-Create a Cloudflare Pages Direct Upload project if one does not already exist. Configure repository Actions secrets `MELODIVERSE_CLOUDFLARE_API_TOKEN` (account-scoped Cloudflare Pages Edit) and `MELODIVERSE_CLOUDFLARE_ACCOUNT_ID`. Never store the token in the repository. For the initial deployment or after configuration, push a change to the website branch or rerun its deployment workflow.
+All three HTML pages, styling and original WebP images are committed as ordinary editable files. No build step is necessary.
 
-In the Pages project's Custom domains settings, associate `sound.melodiverse.cc` and verify the DNS record and TLS certificate. Do not replace an existing DNS record without checking its destination.
+## Deployments
+The first production deployment was uploaded directly to Cloudflare Pages and associated with `sound.melodiverse.cc`. The current production branch in Pages is `main` (independent of the source branch in GitHub).
 
-The My Melodiverse page links to the existing separately authenticated License Manager. It contains no private license records, keys, or credentials. Configure Cloudflare Access for the My Melodiverse route on the custom domain, with the owner-only allow policy, before treating it as a private page. Protect any Pages origin/preview hostname that would otherwise bypass the path policy; do not put sensitive records in static assets. The actual License Manager must retain its existing access policy.
+Preferred automation: connect Cloudflare Pages to **only** the PianoLetterRecorder GitHub repository, selecting `melodiverse-website` as the production branch, Framework preset None, no build command, and build output directory `melodiverse-website/dist`. This connection requires authorization in GitHub; it is pending until that grant is completed.
 
-Homepage and public product catalog need no login. Payment checkout and VST sales are not yet implemented.
+GitHub Actions validates the website files on pushes to `melodiverse-website`. If the owner chooses direct-upload automation instead of the native Git integration, configure repository variable `MELODIVERSE_DEPLOY_METHOD=wrangler`, encrypted Actions secrets `MELODIVERSE_CLOUDFLARE_API_TOKEN` (Cloudflare Pages Edit) and `MELODIVERSE_CLOUDFLARE_ACCOUNT_ID`, and optional variable `MELODIVERSE_PAGES_PRODUCTION_BRANCH` to match the Pages production branch. No tokens are stored in this repository. Only one deployment method should be active.
+
+## Access
+Home and Products are public at the custom domain. My Melodiverse is gated by Cloudflare Access, using the existing owner-only policy. The default Pages hostname and preview URLs are also restricted. The license manager is a separately authenticated service; never put its records or credentials in static assets or Git.
+
+Payment checkout and VST purchasing are not yet implemented.
