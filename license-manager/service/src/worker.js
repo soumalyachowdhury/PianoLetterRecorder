@@ -1,3 +1,4 @@
+import {readPricing,savePricing} from './pricing.js';
 import {listPurchases,PurchaseConflict} from './purchase-ledger.js';
 import {integration,API_PATHS} from './integration.js';
 import {ownerRegister,RegisterConflict} from './owner-register.js';
@@ -66,6 +67,12 @@ export default {async fetch(request,env,ctx){
     const mobile=`<div class="card"><h2>Phone and tablet preview</h2><p>Full-width vertical layout with optional track hiding: swipe the controls above the tracks, chord pads and keyboard, or use the left/right arrows. Includes chord pads, strumming and arpeggio patterns, local MIDI recording, instrument playback, key locks, audio import, voice recording, project saving and worksheet exports.</p><a class="button" href="/mobile/">Open browser preview</a><a class="button" href="/download/ios">iPhone / iPad testing</a><a class="button" href="/download/android">Download Android preview</a><p>Android: open the APK on your device and approve installation from your browser when Android asks. Requires Android 7 or later. Use the demo key below, then tap Sound. USB MIDI, microphone timing and touch gestures still need testing on real devices.</p><p><strong>iPhone / iPad:</strong> install through TestFlight using your invitation. Existing testers can tap Update in TestFlight. The button above always leads to the current testing instructions; a shared public link will appear there after Apple beta review.</p><p>This is an early mobile edition with fewer features than the full desktop app. Internet partner lessons, audio-to-note/word transcription and MP4 export are not included. Use the Windows and Mac installers above for the full desktop edition.</p><p><a style="color:#65d0bf" href="/downloads/releases/0.1.1/Piano-Letter-Recorder-Mobile-0.1.1-Readme.txt">Mobile setup and testing notes</a></p></div>`;
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Piano Letter Recorder downloads</title><style>body{margin:0;background:#101923;color:#edf4f8;font:17px system-ui;line-height:1.65}main{max-width:820px;margin:8vh auto;padding:30px}h1{font-size:40px;line-height:1.15}.tag{color:#65d0bf}.button{display:inline-block;background:#65d0bf;color:#10202a;padding:13px 20px;border-radius:8px;margin:12px 10px 12px 0;font-weight:700;text-decoration:none}pre{white-space:pre-wrap;font:inherit;color:#c6d5df}.card{border:1px solid #334654;padding:24px;border-radius:12px;margin-top:28px}small{color:#b9c8d1}</style><main><div class="tag">DESKTOP MUSIC STUDIO</div><h1>Piano Letter Recorder</h1><p>Record MIDI, work with rhythm and vocals, generate alphabetic music sheets, and practice with a partner.</p>${buttons}<p>Bookmark this page: its address and download buttons stay the same when updates are published.</p><p>Full installers for new users and existing installations. Ask the app owner for a license key; enter it in <strong>License → Activate / upgrade license</strong> after installation.</p>${mobile}${demo}${tutorial}<div class="card"><h2>What’s new</h2><pre>${escape((release?.notes||'Release preparation is in progress.').replace(/\b\d+\.\d+(?:\.\d+)?\b/g,''))}</pre></div><div class="card"><h2>Installing and updating</h2><p>Windows: open the downloaded Setup file. Mac: unzip the download and run Install Piano Recorder.command. The Mac installer includes Intel and Apple Silicon runtimes.</p><p>Save your project and close the app before an update. Check for updates from Help → Product updates / installation history and download updates directly.</p><small>Mac build is unsigned and not notarized; macOS may require explicit approval. It has not been tested on physical Mac hardware here. Audio transcription is approximate and is best with a clear solo voice or instrument.</small></div><p><small>License checks use an installation ID, version and connection metadata for license limits. Optional usage sharing is controlled in the app. <a href="/privacy">License and usage privacy</a>. Recordings are not uploaded to this license or update service. No Cloudflare account is needed by app users.</small></p></main></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'}});
   }
+  if(path==='/api/v1/pricing'&&request.method==='GET'){
+    const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
+    const response=await stub.fetch('https://registry/public/pricing');
+    const headers=new Headers(response.headers);headers.set('Access-Control-Allow-Origin','https://sound.melodiverse.cc');headers.set('Vary','Origin');
+    return new Response(response.body,{status:response.status,headers});
+  }
   if(path==='/health'&&request.method==='GET')return reply({service:'piano-license-service',status:'up',version:1});
   if(path.startsWith('/downloads/')&&['GET','HEAD'].includes(request.method)){
     const key=decodeURIComponent(path.slice('/downloads/'.length));
@@ -95,7 +102,7 @@ export default {async fetch(request,env,ctx){
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/transactions','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/transactions','/admin/pricing','/admin/pricing-save','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -125,6 +132,7 @@ export class LicenseRegistry {
       if(new URL(request.url).pathname==='/releases/latest'){
         const release=await this.state.storage.get('release:stable');return reply(release?{release:await this.signed(release)}:{available:false});
       }
+      if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
       const path=new URL(request.url).pathname;const {data,bucket,network}=await request.json();const now=Math.floor(Date.now()/1000);
       if(path==='/admin/release'){
         if(data.product!=='piano-letter-recorder'||!/^\d+(?:\.\d+){1,3}$/.test(data.version)||typeof data.notes!=='string'||data.notes.length>6000||!data.artifacts||!Object.keys(data.artifacts).length)throw new TypeError('Invalid release');
@@ -144,6 +152,8 @@ export class LicenseRegistry {
         if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);
       }
       if(API_PATHS.includes(path))return reply(await integration(this.state.storage,path,data,now));
+      if(path==='/admin/pricing')return reply(await readPricing(this.state.storage));
+      if(path==='/admin/pricing-save')return reply(await savePricing(this.state.storage,data));
       if(path==='/admin/transactions')return reply(await listPurchases(this.state.storage,data,now));
       if(path==='/admin/licenses'){
         const rows=await this.state.storage.list({prefix:'license:'});const seats=await this.state.storage.list({prefix:'seat:'});
@@ -214,3 +224,4 @@ export class LicenseRegistry {
     }
   }
 }
+
