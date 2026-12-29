@@ -44,5 +44,8 @@
   "vars": {
     "SANDBOX_EMAIL_FROM": "test-receipts@melodiverse.cc",
     "FREE_LICENSE_ENABLED": "true"
-  }
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ]
 }

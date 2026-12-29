@@ -1,4 +1,6 @@
 import {appHttp,appRoute} from './app-purchase.js';
+import {financials} from './financials.js';
+import {teamUsers} from './team-users.js';
 import {deleteLicenses} from './license-cleanup.js';
 import {freeLicense} from './free-license.js';
 import {taxPreview} from './tax-preview.js';
@@ -20,6 +22,15 @@ class Denied extends Error{}
 
 export default {async fetch(request,env,ctx){
   const path=new URL(request.url).pathname;
+  if(path.startsWith('/admin/team/')){
+   if(request.method!=='POST')return reply({error:'POST required'},405);
+   if(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.ADMIN_TOKEN))return reply({error:'Owner authentication required'},401);
+   const raw=await request.text();if(enc.encode(raw).length>8192)return reply({error:'Request too large'},413);
+   let data;try{data=JSON.parse(raw);if(!data||typeof data!=='object'||Array.isArray(data))throw Error();}catch{return reply({error:'JSON object required'},400);}
+   data.bucket=await hash(request.headers.get('CF-Connecting-IP')||'internal');
+   const stub=env.LICENSES.get(env.LICENSES.idFromName('team-auth-v1'));
+   return stub.fetch('https://registry'+path,{method:'POST',body:JSON.stringify({data})});
+  }
   const appResponse=await appHttp(request,env,{edgeNetwork,hash});if(appResponse)return appResponse;
   if(path==='/favicon.svg'&&['GET','HEAD'].includes(request.method))return new Response(request.method==='HEAD'?null:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#ffe1bf"/><stop offset="1" stop-color="#b185f9"/></linearGradient></defs><circle cx="32" cy="32" r="29" fill="#14121d" stroke="#e0ad7b" stroke-width="2.5"/><g fill="url(#a)" transform="translate(32 32) skewX(-12)"><rect x="-19" y="-12" width="6" height="24" rx="3"/><rect x="-9" y="-20" width="6" height="40" rx="3"/><rect x="1" y="-25" width="6" height="50" rx="3"/><rect x="11" y="-15" width="6" height="30" rx="3"/></g></svg>',{headers:{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
   const freeMatch=path.match(/^\/api\/v1\/free-license\/(start|verify|upgrade)$/),freeTest=path.match(/^\/admin\/free-test\/(start|verify|upgrade)$/);
@@ -152,7 +163,7 @@ export default {async fetch(request,env,ctx){
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -186,6 +197,9 @@ export class LicenseRegistry {
       }
       if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
       const path=new URL(request.url).pathname;const {data,bucket,network,catalog,supplied}=await request.json();const now=Math.floor(Date.now()/1000);
+      if(path.startsWith('/admin/team/')){
+       const work=(this.authQueue||Promise.resolve()).then(()=>teamUsers(this.state.storage,this.env,path,data,now));this.authQueue=work.catch(()=>{});const result=await work;return reply(result,result.error?(result.limited?429:403):200);
+      }
       const free=path.match(/^\/internal\/free-license\/(test|live)\/(start|verify|upgrade)$/);
       if(free){if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);return reply(await freeLicense(this.state.storage,this.env,free[2],data,{sandbox:free[1]==='test',bucket,supplied,now}));}
       if(path==='/internal/tax-preview')return await taxPreview(this.state.storage,this.env,catalog,data,bucket,now);
@@ -211,6 +225,7 @@ export class LicenseRegistry {
       if(API_PATHS.includes(path))return reply(await integration(this.state.storage,path,data,now));
       if(path==='/admin/pricing')return reply(await readPricing(this.state.storage));
       if(path==='/admin/pricing-save')return reply(await savePricing(this.state.storage,data));
+      if(['/admin/financials','/admin/expense-save'].includes(path))return reply(await financials(this.state.storage,path,data,now));
       if(path==='/admin/transactions')return reply(await listPurchases(this.state.storage,data,now));
       if(path==='/admin/delete-transactions')return reply(await deletePurchases(this.state.storage,data,now));
       if(path==='/admin/delete-licenses')return reply(await deleteLicenses(this.state.storage,data,now));

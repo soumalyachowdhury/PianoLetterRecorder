@@ -26,6 +26,22 @@ Minimal internal deletion markers prevent repeated payment notifications from re
 
 Open **Pricing**, choose **Edit prices**, change the required amounts, and choose **Save & publish prices**. Existing purchases retain their recorded amounts. Payment testing shows its separate sandbox catalog; live payments remain disabled. No prices change until you save.
 
+## Admin users and invitations
+
+Only the primary owner can open **Admin users**. Enter a name and email, then **Create & send invitation**. The recipient follows the one-use link within 48 hours and sets a password of 12–128 characters. Passwords are never emailed. They subsequently sign in at https://pn-accountant-team.piano-lessons-84b215718d.workers.dev/login/ using that email and password.
+
+Managers can manage licenses, transactions and prices, and view P&L. They cannot manage users or expenses, or use owner-only sandbox controls. The primary owner remains at the existing protected owner URL and cannot be replaced, deactivated, reset or removed through these controls. **Deactivate** immediately invalidates the manager's sessions; **Reactivate** permits a new sign-in. **Reset password / reinvite** revokes previous sign-ins and sends a fresh invitation. Sessions last up to eight hours and sign-out revokes the current session.
+
+If Cloudflare does not accept the invitation email, the page says so and shows a private copy link. On the Free plan, recipients may need to be verified destinations; unrestricted sending requires the account's suitable email-sending setup. The app never reports an email as delivered merely because it was submitted. Share an invitation link only with its intended recipient.
+
+## P&L and expenses
+
+Open **P&L** and choose a month, the calendar quarter containing that month, year to date, or since inception. Dates use UTC and stop at the report's creation time. Revenue comes from recorded positive purchase amounts with payment dates in the chosen period; it is not an independent Stripe reconciliation. Sandbox payments, non-payment feature-change events, and undated amounts are excluded. Currencies are reported separately.
+
+The owner can add and edit actual subscription and infrastructure expenses with date, vendor, currency, amount, paid/due status and notes. Paid and due costs appear separately; profit/loss subtracts both from recorded revenue for that expense period. Cloudflare and other subscription bills are not fetched automatically. Processing fees, taxes and other costs are included only if entered. Deleting a main transaction also excludes it from P&L revenue, without changing its license.
+
+Customer totals count distinct normalized emails in the current license register; licenses with no email each count separately. Multiple transactions or multiple licenses with the same email do not inflate that customer count. These are registered license customers, not measured physical people or active app users. Added-in-period counts use known creation dates. Historical dates that were never saved remain unknown rather than being invented. Current total, new customers with known dates, unknown creation dates, total licenses and active licenses are shown separately.
+
 ## App purchase testing
 
 Piano Letter Recorder 8.33 desktop and iPhone 0.1.6 (13) offer **License → Purchase features**. Choose features and a term, continue to Stripe test checkout, return to the app and choose **Check purchase**, then apply the verified test license. The original license can be restored from the same page. Test licenses are separate from production licenses; no real money is collected.

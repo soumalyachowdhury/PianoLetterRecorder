@@ -9,7 +9,7 @@ export function transactionCleanup({api,reload,status,invalidate}){
  remove.onclick=async()=>{
   if(working||loading||!chosen.size)return;
   const selection=[...chosen.values()],names=selection.slice(0,12).map(r=>'• '+(r.transaction_id||'History entry')+' — '+r.license_id).join('\n')+(selection.length>12?'\n… and '+(selection.length-12)+' more':'');
-  if(!confirm('Permanently delete '+selection.length+' selected transaction/history entries?\n\n'+names+'\n\nOnly these entries will be removed from Transaction History. Their licenses, features, device activations and usage history remain unchanged. Other transactions for the same license stay. This does not refund payments, cancel subscriptions or delete Stripe records. This cannot be undone.'))return;
+  if(!confirm('Permanently delete '+selection.length+' selected transaction/history entries?\n\n'+names+'\n\nOnly these entries will be removed from Transaction History and excluded from P&L revenue totals. Their licenses, features, device activations and usage history remain unchanged. Other transactions for the same license stay. This does not refund payments, cancel subscriptions or delete Stripe records. This cannot be undone.'))return;
   working=true;update();let deleted=0,error='';const removed=[];
   try{for(let n=0;n<selection.length;n+=50){const batch=selection.slice(n,n+50);status('Deleting transactions: '+Math.min(n+50,selection.length)+' of '+selection.length+'…');const r=await api('delete-transactions',{ids:batch.map(r=>r.entry_id),confirm:'DELETE TRANSACTIONS'});deleted+=r.deleted;for(const r of batch){chosen.delete(r.entry_id);removed.push(r.entry_id);}}}
   catch(e){error=e.message;}
