@@ -1,3 +1,4 @@
+import {appFreeHttp,appFreeRoute} from './app-free-purchase.js';
 import {appHttp,appRoute} from './app-purchase.js';
 import {financials} from './financials.js';
 import {teamUsers} from './team-users.js';
@@ -31,6 +32,7 @@ export default {async fetch(request,env,ctx){
    const stub=env.LICENSES.get(env.LICENSES.idFromName('team-auth-v1'));
    return stub.fetch('https://registry'+path,{method:'POST',body:JSON.stringify({data})});
   }
+  const freeAppResponse=await appFreeHttp(request,env);if(freeAppResponse)return freeAppResponse;
   const appResponse=await appHttp(request,env,{edgeNetwork,hash});if(appResponse)return appResponse;
   if(path==='/favicon.svg'&&['GET','HEAD'].includes(request.method))return new Response(request.method==='HEAD'?null:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#ffe1bf"/><stop offset="1" stop-color="#b185f9"/></linearGradient></defs><circle cx="32" cy="32" r="29" fill="#14121d" stroke="#e0ad7b" stroke-width="2.5"/><g fill="url(#a)" transform="translate(32 32) skewX(-12)"><rect x="-19" y="-12" width="6" height="24" rx="3"/><rect x="-9" y="-20" width="6" height="40" rx="3"/><rect x="1" y="-25" width="6" height="50" rx="3"/><rect x="11" y="-15" width="6" height="30" rx="3"/></g></svg>',{headers:{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
   const freeMatch=path.match(/^\/api\/v1\/free-license\/(start|verify|upgrade)$/),freeTest=path.match(/^\/admin\/free-test\/(start|verify|upgrade)$/);
@@ -183,6 +185,7 @@ export class LicenseRegistry {
     const expired=[...rows].filter(([,v])=>v.until<=now).map(([k])=>k);
     if(expired.length)await this.state.storage.delete(expired);
     const claims=await this.state.storage.list({prefix:'free-challenge:',limit:1000});const expiredClaims=[...claims].filter(([,v])=>v.expires<=now).map(([k])=>k);if(expiredClaims.length)await this.state.storage.delete(expiredClaims);
+    const pending=await this.state.storage.list({prefix:'app-free-order:',limit:1000});const expiredOrders=[...pending].filter(([,v])=>v.expires+(v.state==='fulfilled'?86400:0)<=now).map(([k])=>k);if(expiredOrders.length)await this.state.storage.delete(expiredOrders);
     await pruneUsage(this.state.storage,now);await this.state.storage.setAlarm(Date.now()+600000);
   }
   async signed(payload){
@@ -202,6 +205,7 @@ export class LicenseRegistry {
       }
       const free=path.match(/^\/internal\/free-license\/(test|live)\/(start|verify|upgrade)$/);
       if(free){if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);return reply(await freeLicense(this.state.storage,this.env,free[2],data,{sandbox:free[1]==='test',bucket,supplied,now}));}
+      if(path.startsWith('/internal/app-free/')){if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);return reply(await appFreeRoute(this.state.storage,this.env,path.slice('/internal/app-free/'.length),data,bucket,now));}
       if(path==='/internal/tax-preview')return await taxPreview(this.state.storage,this.env,catalog,data,bucket,now);
       if(path.startsWith('/commerce/app/'))return await appRoute(this.state.storage,this.env,path,data,now,bucket,{start,reconcile,stripeCall,sandboxPricing,hash,equal});
       if(path.startsWith('/admin/sandbox-')||path==='/internal/sandbox-webhook')return reply(await sandboxRoute(this.state.storage,this.env,path,data,now));
