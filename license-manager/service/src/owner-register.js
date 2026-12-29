@@ -35,6 +35,7 @@ export async function ownerRegister(storage,path,data,now){
  return storage.transaction(tx=>saveManagedRow(tx,path,data,{row,kh,expiry},now));
 }
 export async function saveManagedRow(tx,path,data,{row,kh,expiry},now){
+  if(await tx.get('license-deleted:'+kh))throw new RegisterConflict('This license was deleted. Create a new license with a new key.');
   const name='owner-register:'+kh,previous=await tx.get(name);revision(data,previous);
   for(const field of PURCHASE_FIELDS)if(!Object.hasOwn(row,field)&&Object.hasOwn(previous?.row||{},field))row[field]=previous.row[field];
   if(row.amount_paid_minor!=null&&!row.currency)throw new TypeError('Currency is required with a paid amount');

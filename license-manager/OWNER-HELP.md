@@ -2,6 +2,12 @@
 
 Open the private Melodiverse Accountant manager and sign in with the owner's Cloudflare Access account.
 
+## Remove licenses from the main list
+
+In **PN License Management**, tick the checkboxes beside the licenses you want to remove. **Select all shown** selects the current search results; **Clear selection** removes your selection. **Delete selected licenses** lists their names for confirmation before permanently deleting them.
+
+Deletion removes each selected license's policy, private register row, usage summaries, sessions, daily activity, device activations, network registrations, and request counts. The usage report is refreshed too. Other licenses and payment history remain. It does not refund payments or cancel subscriptions. Deleted licenses cannot activate or refresh, although an existing offline lease may remain valid until it expires. A changed cloud revision requires you to reload and select the license again. A deleted key cannot be republished accidentally; create a new key if needed.
+
 ## Remove test records
 
 In **Payment testing**, select individual test licenses or use **Select all**, then **Delete selected licenses**. Confirm the selected records. Deleting a test license also removes its usage summaries, daily activity, sessions, activation seats, registered networks, and request counts. Other licenses remain unchanged. Deleted licenses can no longer activate or refresh; already issued offline leases can last until their expiry.

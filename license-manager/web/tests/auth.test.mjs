@@ -24,6 +24,13 @@ test('authenticated API uses the internal binding, never browser-supplied owner 
  const r=await worker.fetch(new Request('https://manager.example/api/save',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui',Authorization:'Bearer attacker'},body:'{}'}),env,ctx(owner));
  const d=await r.json();assert.equal(d.path,'/admin/manage-license');assert.equal(d.auth,'Bearer fixture-only');
 });
+test('main license deletion is owner-only and uses the fixed internal route',async()=>{
+ const req=new Request('https://manager.example/api/delete-licenses',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:'{}'});
+ assert.equal((await worker.fetch(req.clone(),env,{})).status,403);
+ const r=await worker.fetch(req,env,ctx(owner));assert.equal((await r.json()).path,'/admin/delete-licenses');
+ const foreign=new Request('https://manager.example/api/delete-licenses',{method:'POST',headers:{Origin:'https://attacker.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:'{}'});
+ assert.equal((await worker.fetch(foreign,env,ctx(owner))).status,403);
+});
 
 test('private transaction history uses owner authentication and the fixed internal route',async()=>{
  const request=new Request('https://manager.example/api/transactions',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:JSON.stringify({query:'buyer@example.invalid'})});

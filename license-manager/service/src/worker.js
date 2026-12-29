@@ -1,4 +1,5 @@
 import {appHttp,appRoute} from './app-purchase.js';
+import {deleteLicenses} from './license-cleanup.js';
 import {freeLicense} from './free-license.js';
 import {taxPreview} from './tax-preview.js';
 import {sandboxRoute,verifyStripeEvent,start,reconcile,stripeCall,sandboxPricing} from './stripe-sandbox.js';
@@ -151,7 +152,7 @@ export default {async fetch(request,env,ctx){
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/transactions','/admin/pricing','/admin/pricing-save','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/transactions','/admin/pricing','/admin/pricing-save','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -211,6 +212,7 @@ export class LicenseRegistry {
       if(path==='/admin/pricing')return reply(await readPricing(this.state.storage));
       if(path==='/admin/pricing-save')return reply(await savePricing(this.state.storage,data));
       if(path==='/admin/transactions')return reply(await listPurchases(this.state.storage,data,now));
+      if(path==='/admin/delete-licenses')return reply(await deleteLicenses(this.state.storage,data,now));
       if(path==='/admin/licenses'){
         const rows=await this.state.storage.list({prefix:'license:'});const seats=await this.state.storage.list({prefix:'seat:'});
         return reply({licenses:[...rows.values()].map(r=>({...r,installations:[...seats].filter(([k])=>k.startsWith('seat:'+r.key_hash+':')).map(([k,v])=>({installation:k.split(':')[2],version:v.version||'unknown',first_seen:v.first_seen||v.last_seen,last_seen:v.last_seen}))}))});
@@ -222,6 +224,7 @@ export class LicenseRegistry {
         await this.state.storage.delete('network:'+data.key_hash+':'+data.network_id);return reply({released:true});
       }
       if(path==='/admin/upsert'){
+        if(await this.state.storage.get('license-deleted:'+data.key_hash))throw new RegisterConflict('This license was deleted. Create a new key.');
         if(!/^[a-f0-9]{64}$/.test(data.key_hash)||!/^[-A-Za-z0-9_]{1,80}$/.test(data.license_id)||!['active','revoked','draft'].includes(data.status)||!Array.isArray(data.features)||data.features.some(f=>!FEATURES.includes(f))||!Number.isInteger(data.max_devices)||data.max_devices<1||data.max_devices>20||(data.expiry!==null&&(!Number.isFinite(data.expiry)||data.expiry<0)))throw new TypeError('Invalid license record');
         const previous=await this.state.storage.get('license:'+data.key_hash);
         if(data.public_demo!==undefined&&typeof data.public_demo!=='boolean')throw new TypeError('Invalid demo flag');
@@ -229,7 +232,7 @@ export class LicenseRegistry {
         if(publicDemo&&data.expiry===null)throw new TypeError('A shared public demo requires an expiry date');
         const policy=limits(data,previous);
         const record={...policy,key_hash:data.key_hash,license_id:data.license_id,status:data.status,features:[...new Set(data.features)],max_devices:data.max_devices,expiry:data.expiry,public_demo:publicDemo};
-        await this.state.storage.transaction(tx=>seedUsage(tx,data.key_hash));await this.state.storage.put('license:'+data.key_hash,record);return reply({saved:true,license:record});
+        await this.state.storage.transaction(async tx=>{if(await tx.get('license-deleted:'+data.key_hash))throw new RegisterConflict('This license was deleted. Create a new key.');await seedUsage(tx,data.key_hash);await tx.put('license:'+data.key_hash,record);});return reply({saved:true,license:record});
       }
       const install=data.installation;if(!/^[a-f0-9]{32}$/.test(install))throw new TypeError('Invalid installation identifier');
       const key=String(data.license_key||'').trim().toUpperCase();
