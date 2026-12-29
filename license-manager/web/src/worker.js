@@ -1,14 +1,18 @@
 import {ownerIdentity} from './auth.js';
+import {ADMIN_RELEASE} from './release.generated.js';
 import {teamIdentity,teamPublic,serviceCall} from './team-gateway.js';
 const reply=(v,status=200)=>Response.json(v,{status});
 const headers={
- 'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive',
+ 'Cache-Control':'no-store, private','X-Admin-Release':ADMIN_RELEASE,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive',
  'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
  'Permissions-Policy':'camera=(), microphone=(), geolocation=()'
 };
 function secure(response){const h=new Headers(response.headers);for(const [k,v]of Object.entries(headers))h.set(k,v);return new Response(response.body,{status:response.status,headers:h});}
 export default {async fetch(request,env,ctx){
  try{
+  // The team address reaches this same application through a service binding.
+  // Select its login flow using the actual request hostname, never user headers.
+  if(env.TEAM_PORTAL_HOST)env={...env,TEAM_LOGIN_ENABLED:new URL(request.url).hostname===env.TEAM_PORTAL_HOST?'true':'false'};
   // Cloudflare-supplied, verified identity only. A forged email/JWT header is ignored.
   const url=new URL(request.url),path=url.pathname;
   const publicResponse=await teamPublic(request,env);if(publicResponse)return secure(publicResponse);
