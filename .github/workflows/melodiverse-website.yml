@@ -1,0 +1,42 @@
+name: Melodiverse website
+
+on:
+  push:
+    branches: [melodiverse-website]
+    paths:
+      - 'melodiverse-website/**'
+      - '.github/workflows/melodiverse-website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: melodiverse-website-production
+  cancel-in-progress: false
+
+jobs:
+  validate-and-deploy:
+    if: github.ref == 'refs/heads/melodiverse-website'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate static website
+        run: |
+          test -f melodiverse-website/dist/index.html
+          test -f melodiverse-website/dist/products/index.html
+          test -f melodiverse-website/dist/my-melodiverse/index.html
+          test -f melodiverse-website/dist/assets/style.css
+          test -f melodiverse-website/dist/assets/hero.webp
+          test -f melodiverse-website/dist/assets/studio-trio.webp
+          test -f melodiverse-website/dist/assets/vst-studio.webp
+      # Native Cloudflare Git integration is preferred; use this explicit
+      # opt-in only for the direct-upload deployment method.
+      - name: Deploy via Wrangler (optional direct upload)
+        if: vars.MELODIVERSE_DEPLOY_METHOD == 'wrangler'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.MELODIVERSE_CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.MELODIVERSE_CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy melodiverse-website/dist --project-name=melodiverse-website --branch=${{ vars.MELODIVERSE_PAGES_PRODUCTION_BRANCH || 'main' }}
