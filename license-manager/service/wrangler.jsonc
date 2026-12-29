@@ -33,9 +33,16 @@
     {
       "name": "SANDBOX_EMAIL",
       "destination_address": "soumalyachowdhury@gmail.com"
+    },
+    {
+      "name": "FREE_EMAIL",
+      "allowed_sender_addresses": [
+        "licenses@melodiverse.cc"
+      ]
     }
   ],
   "vars": {
-    "SANDBOX_EMAIL_FROM": "test-receipts@melodiverse.cc"
+    "SANDBOX_EMAIL_FROM": "test-receipts@melodiverse.cc",
+    "FREE_LICENSE_ENABLED": "true"
   }
 }
