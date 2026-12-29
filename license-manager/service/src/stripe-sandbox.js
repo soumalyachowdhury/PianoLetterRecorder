@@ -1,5 +1,6 @@
 import {FEATURE_KEYS,TERMS,readPricing,savePricing} from './pricing.js';
 import {normalizeRow,saveManagedRow} from './owner-register.js';
+export const SOFTWARE_TAX_CODE='txcd_10202000';
 const OWNER='soumalyachowdhury@gmail.com';
 const ORIGIN='https://pn-license-manager.piano-lessons-84b215718d.workers.dev';
 const NAMES={base:'Basic',lyrics:'Lyrics',chords:'Chord transcription',melody:'Melody transcription',lessons:'Partner lessons'};
@@ -46,14 +47,14 @@ export function quote(catalog,data,existing){
  return {features:FEATURE_KEYS.filter(f=>data.features.includes(f)),term:data.term,renew:data.renew,total,amounts:Object.fromEntries(data.features.map((f,i)=>[f,amounts[i]])),revision:catalog.revision};
 }
 export function checkoutForm(order){
- const f=new URLSearchParams();const recurring=order.renew;f.set('mode',recurring?'subscription':'payment');f.set('success_url',ORIGIN+'/?sandbox_session={CHECKOUT_SESSION_ID}#sandbox');f.set('cancel_url',ORIGIN+'/#sandbox');f.set('customer_email',OWNER);f.set('client_reference_id',order.id);f.set('metadata[sandbox_order]',order.id);f.set('allowed_payment_method_types[0]','card');f.set('adaptive_pricing[enabled]','false');
+ const f=new URLSearchParams();const recurring=order.renew;f.set('mode',recurring?'subscription':'payment');f.set('success_url',ORIGIN+'/?sandbox_session={CHECKOUT_SESSION_ID}#sandbox');f.set('cancel_url',ORIGIN+'/#sandbox');f.set('customer_email',OWNER);f.set('client_reference_id',order.id);f.set('metadata[sandbox_order]',order.id);f.set('allowed_payment_method_types[0]','card');f.set('adaptive_pricing[enabled]','false');if(order.taxEnabled){f.set('automatic_tax[enabled]','true');f.set('billing_address_collection','required');}
  if(recurring)f.set('subscription_data[metadata][sandbox_order]',order.id);
- order.features.forEach((feature,i)=>{const k='line_items['+i+']';f.set(k+'[quantity]','1');f.set(k+'[price_data][currency]','usd');f.set(k+'[price_data][unit_amount]',String(order.amounts[feature]));f.set(k+'[price_data][product_data][name]','TEST - Piano Letter Recorder: '+NAMES[feature]);if(recurring)f.set(k+'[price_data][recurring][interval]',order.term==='monthly'?'month':'year');});
+ order.features.forEach((feature,i)=>{const k='line_items['+i+']';f.set(k+'[quantity]','1');f.set(k+'[price_data][currency]','usd');f.set(k+'[price_data][unit_amount]',String(order.amounts[feature]));f.set(k+'[price_data][product_data][name]','TEST - Piano Letter Recorder: '+NAMES[feature]);if(order.taxEnabled){f.set(k+'[price_data][tax_behavior]','exclusive');f.set(k+'[price_data][product_data][tax_code]',SOFTWARE_TAX_CODE);}if(recurring)f.set(k+'[price_data][recurring][interval]',order.term==='monthly'?'month':'year');});
  return f;
 }
 async function start(storage,env,data,now){
  const existing=data.upgrade?await storage.get('sandbox-license:'+data.upgrade):null;if(data.upgrade&&!existing)throw new TypeError('Sandbox license not found');
- const catalog=await sandboxPricing(storage),q=quote(catalog,data,existing),id=rand(),order={...q,id,created:now,upgrade:data.upgrade||null,reference:existing?.reference||id};
+ const catalog=await sandboxPricing(storage),q=quote(catalog,data,existing),id=rand(),order={...q,id,created:now,taxEnabled:true,upgrade:data.upgrade||null,reference:existing?.reference||id};
  await storage.put('sandbox-order:'+id,order);
  const session=await stripeCall(env,'checkout/sessions',checkoutForm(order),'melodiverse-test-'+id);
  if(!validId(session.id,'cs_test_')||typeof session.url!=='string'||new URL(session.url).origin!=='https://checkout.stripe.com')throw Error('Invalid sandbox checkout');
@@ -63,11 +64,12 @@ const subId=invoice=>invoice.parent?.subscription_details?.subscription??invoice
 const invOrder=invoice=>invoice.parent?.subscription_details?.metadata?.sandbox_order??invoice.subscription_details?.metadata?.sandbox_order;
 function termEnd(now,term){const d=new Date(now*1000),day=d.getUTCDate();d.setUTCDate(1);if(term==='monthly')d.setUTCMonth(d.getUTCMonth()+1);else d.setUTCFullYear(d.getUTCFullYear()+1);const max=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,max));return Math.floor(d.getTime()/1000);}
 function invoiceEnd(invoice,now){const ends=invoice.lines?.data?.map(x=>x.period?.end).filter(x=>Number.isSafeInteger(x)&&x>now-366*86400)||[];if(!ends.length||invoice.lines?.has_more)throw Error('Missing subscription billing period');return Math.max(...ends);}
-function receiptText(order,license,payment,owner){return ['MELODIVERSE — TEST RECEIPT (no money collected)',owner?'Owner copy':'Sample buyer copy','Order: '+order.id,'Transaction: '+payment.id,'Amount (simulated): USD '+(payment.amount/100).toFixed(2),'Term: '+order.term+(order.renew?' (automatic renewal)':''),'Features: '+license.features.map(x=>NAMES[x]).join(', '),'Sandbox license ID: '+license.license_id,owner?'':'Sandbox license key: '+license.license_key,'Expiry: '+(license.expires_utc||'Lifetime'),'This test license cannot activate production software.'].filter(Boolean).join('\n');}
+export function validTaxPayment(order,payment){const tax=payment.tax??0;return Number.isSafeInteger(tax)&&tax>=0&&payment.amount===order.total+tax&&(!order.taxEnabled?tax===0:payment.subtotal===order.total);}
+function receiptText(order,license,payment,owner){return ['MELODIVERSE — TEST RECEIPT (no money collected)',owner?'Owner copy':'Sample buyer copy','Order: '+order.id,'Transaction: '+payment.id,'Subtotal (simulated): USD '+(order.total/100).toFixed(2),'Tax (simulated): USD '+((payment.tax??0)/100).toFixed(2),'Amount (simulated): USD '+(payment.amount/100).toFixed(2),'Term: '+order.term+(order.renew?' (automatic renewal)':''),'Features: '+license.features.map(x=>NAMES[x]).join(', '),'Sandbox license ID: '+license.license_id,owner?'':'Sandbox license key: '+license.license_key,'Expiry: '+(license.expires_utc||'Lifetime'),'This test license cannot activate production software.'].filter(Boolean).join('\n');}
 // License, payment ledger, and receipt outbox commit together in the isolated registry.
 // A stable transaction identifier prevents duplicate fulfillment from retries or reordered events.
 export async function fulfill(storage,order,payment,now){
- if(!Number.isSafeInteger(payment.amount)||payment.amount!==order.total||!validId(payment.id,order.renew?'in_':'pi_')||!Number.isSafeInteger(payment.paidAt))throw new TypeError('Payment does not match order');
+ if(!Number.isSafeInteger(payment.amount)||!validTaxPayment(order,payment)||!validId(payment.id,order.renew?'in_':'pi_')||!Number.isSafeInteger(payment.paidAt))throw new TypeError('Payment does not match order');
  if(order.renew&&(!validId(payment.subscription,'sub_')||!Number.isSafeInteger(payment.periodEnd)))throw new TypeError('Invalid paid subscription period');
  const fresh=await normalizeRow({license_key:'PN-'+rand().toUpperCase(),license_id:'TEST-'+rand().slice(0,24),status:'active',limit_mode:'public_ips',max_public_ips:2,max_activations:0,base:true,license_kind:'individual'});
  return storage.transaction(async tx=>{
@@ -87,7 +89,7 @@ export async function fulfill(storage,order,payment,now){
   const saved=await saveManagedRow(tx,'/admin/manage-license',{operation:old?'update':'create',expected_revision:old?.revision??null,purchase_source:'api'},norm,now);
   const license={reference:order.reference,order:current?.order||order.id,kh:norm.kh,term:order.term,features,subscription:payment.subscription??null,periodEnd:expires,license_id:saved.row.license_id,license_key:saved.row.license_key,expires_utc:saved.row.expires_utc};
   await tx.put('sandbox-license:'+order.reference,license);
-  const result={order:order.id,transaction:payment.id,license:license.license_id,reference:license.reference,amount:payment.amount,features,expires_utc:license.expires_utc,history_entry_id:saved.transaction?.entry_id||null};
+  const result={order:order.id,transaction:payment.id,license:license.license_id,reference:license.reference,amount:payment.amount,subtotal:order.total,tax:payment.tax??0,features,expires_utc:license.expires_utc,history_entry_id:saved.transaction?.entry_id||null};
   await tx.put('sandbox-payment:'+payment.id,result);
   await tx.put('sandbox-receipt:'+payment.id,{transaction:payment.id,buyer:{state:'pending',text:receiptText(order,license,payment,false)},owner:{state:'pending',text:receiptText(order,license,payment,true)}});
   return result;
@@ -96,8 +98,9 @@ export async function fulfill(storage,order,payment,now){
 async function paymentFromInvoice(env,id,order,now){
  if(!validId(id,'in_'))throw Error('Invoice missing');
  const inv=await stripeCall(env,'invoices/'+id);
- if(inv.id!==id||inv.status!=='paid'||inv.currency!=='usd'||inv.amount_paid!==order.total||invOrder(inv)!==order.id||!validId(subId(inv),'sub_'))throw Error('Invoice is not a matching paid sandbox order');
- return {id,amount:inv.amount_paid,paidAt:inv.status_transitions?.paid_at,periodEnd:invoiceEnd(inv,now),subscription:subId(inv)};
+ if(inv.id!==id||inv.status!=='paid'||inv.currency!=='usd'||(!order.taxEnabled&&inv.amount_paid!==order.total)||invOrder(inv)!==order.id||!validId(subId(inv),'sub_'))throw Error('Invoice is not a matching paid sandbox order');
+ const tax=order.taxEnabled?inv.amount_paid-inv.total_excluding_tax:0;if(order.taxEnabled&&(inv.automatic_tax?.enabled!==true||inv.automatic_tax?.status!=='complete'||inv.total_excluding_tax!==order.total||inv.total!==inv.amount_paid||!Array.isArray(inv.total_taxes)||inv.total_taxes.reduce((n,t)=>n+t.amount,0)!==tax||tax<0))throw Error('Invoice tax not confirmed');
+ return {id,amount:inv.amount_paid,tax,subtotal:order.total,paidAt:inv.status_transitions?.paid_at,periodEnd:invoiceEnd(inv,now),subscription:subId(inv)};
 }
 async function sendReceipt(storage,env,transaction){
  const name='sandbox-receipt:'+transaction;let receipt=await storage.get(name);if(!receipt)return;
@@ -113,9 +116,10 @@ async function reconcile(storage,env,id,now){
  if(!validId(id,'cs_test_'))throw new TypeError('Invalid sandbox session');
  const session=await stripeCall(env,'checkout/sessions/'+id);
  const order=await storage.get('sandbox-order:'+session.metadata?.sandbox_order);
- if(!order||order.session!==id||session.client_reference_id!==order.id||session.status!=='complete'||session.payment_status!=='paid'||session.currency!=='usd'||session.amount_total!==order.total||session.mode!==(order.renew?'subscription':'payment'))throw Error('Sandbox payment not confirmed');
+ if(!order||order.session!==id||session.client_reference_id!==order.id||session.status!=='complete'||session.payment_status!=='paid'||session.currency!=='usd'||(!order.taxEnabled&&session.amount_total!==order.total)||session.mode!==(order.renew?'subscription':'payment'))throw Error('Sandbox payment not confirmed');
+ const tax=order.taxEnabled?session.total_details?.amount_tax:0;if(order.taxEnabled&&(session.automatic_tax?.enabled!==true||session.automatic_tax?.status!=='complete'||session.amount_subtotal!==order.total||!Number.isSafeInteger(tax)||tax<0||session.amount_total!==order.total+tax||session.total_details?.amount_discount!==0||session.total_details?.amount_shipping!==0))throw Error('Checkout tax not confirmed');
  let payment;if(order.renew){payment=await paymentFromInvoice(env,session.invoice,order,now);if(payment.subscription!==session.subscription)throw Error('Subscription mismatch');}
- else{const pi=await stripeCall(env,'payment_intents/'+session.payment_intent);if(pi.id!==session.payment_intent||pi.status!=='succeeded'||pi.currency!=='usd'||pi.amount_received!==order.total)throw Error('Payment intent not confirmed');payment={id:pi.id,amount:pi.amount_received,paidAt:pi.created};}
+ else{const pi=await stripeCall(env,'payment_intents/'+session.payment_intent);if(pi.id!==session.payment_intent||pi.status!=='succeeded'||pi.currency!=='usd'||pi.amount_received!==session.amount_total)throw Error('Payment intent not confirmed');payment={id:pi.id,amount:pi.amount_received,tax,subtotal:order.total,paidAt:pi.created};}
  const result=await fulfill(storage,order,payment,now);await sendReceipt(storage,env,payment.id);return result;
 }
 async function webhook(storage,env,event,now){
