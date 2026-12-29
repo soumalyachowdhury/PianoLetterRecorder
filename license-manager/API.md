@@ -159,8 +159,7 @@ All purchaser/payment fields remain in the private register and authenticated
 backend response. They are not included in app entitlement tokens or public
 reports. The private web manager's Purchaser & payment details section lets the
 owner view/edit them; the license search also matches email and transaction ID.
-Older desktop owner-manager versions that omit these fields cannot erase them
-accidentally when saving another change.
+The desktop owner manager is retired. Use the private web manager as the sole owner interface.
 
 Free demo licenses may omit email and all payment fields. Do not collect children's
 personal information unnecessarily; a parent/guardian or teacher contact may be

@@ -1,6 +1,6 @@
 # Owner deployment configuration
 
-Automatic deployment is enabled for pushes affecting `license-manager/**` or its workflow on the `license-manager-cloud` branch. Tests and the credential-free Windows owner-manager build must pass before deployment.
+Automatic deployment is enabled for pushes affecting `license-manager/**` or its workflow on the `license-manager-cloud` branch. Service/web tests must pass before deployment. The desktop owner manager is retired; the workflow does not build or distribute it.
 
 - Private manager: https://pn-license-manager.piano-lessons-84b215718d.workers.dev/
 - Targets: `piano-license-service` and `pn-license-manager` only.

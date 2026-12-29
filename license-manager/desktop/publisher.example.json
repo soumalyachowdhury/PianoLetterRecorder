@@ -1,5 +1,0 @@
-{
-  "server_url": "https://piano-license-service.piano-lessons-84b215718d.workers.dev",
-  "manager_url": "https://pn-license-manager.piano-lessons-84b215718d.workers.dev/",
-  "admin_token": "REPLACE_LOCALLY_WITH_OWNER_TOKEN"
-}
