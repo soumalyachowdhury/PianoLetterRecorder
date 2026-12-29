@@ -4,8 +4,38 @@
   "compatibility_date": "2026-12-09",
   "workers_dev": true,
   "preview_urls": false,
-  "observability": {"enabled": false},
-  "r2_buckets": [{"binding":"RELEASE_FILES","bucket_name":"piano-recorder-releases"}],
-  "durable_objects": {"bindings": [{"name": "LICENSES", "class_name": "LicenseRegistry"}]},
-  "migrations": [{"tag": "v1", "new_sqlite_classes": ["LicenseRegistry"]}]
+  "observability": {
+    "enabled": false
+  },
+  "r2_buckets": [
+    {
+      "binding": "RELEASE_FILES",
+      "bucket_name": "piano-recorder-releases"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LICENSES",
+        "class_name": "LicenseRegistry"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "LicenseRegistry"
+      ]
+    }
+  ],
+  "send_email": [
+    {
+      "name": "SANDBOX_EMAIL",
+      "destination_address": "soumalyachowdhury@gmail.com"
+    }
+  ],
+  "vars": {
+    "SANDBOX_EMAIL_FROM": "test-receipts@melodiverse.cc"
+  }
 }
