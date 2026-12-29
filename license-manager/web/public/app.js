@@ -33,16 +33,17 @@ function usageDetail(row){const d=reports.get(row.key_hash),c=d.requests||{};$('
 $('#usage-search').addEventListener('input',renderUsage);$('#group').addEventListener('change',renderUsage);
 
 let transactionRows=[],transactionNext=null,transactionGeneration=0,transactionBusy=false,transactionLoaded=false,transactionController=null,transactionTimer;
-const tabNames=['licenses','transactions','pricing'];
+const tabNames=['licenses','transactions','pricing','sandbox'];
 function switchSection(name){
  for(const id of tabNames){const active=id===name,tab=$('#'+id+'-tab');tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;$('#'+id+'-panel').hidden=!active;}
  $('#status').hidden=name!=='licenses';
  if(name==='transactions'&&!transactionLoaded)loadTransactions(true);
  if(name==='pricing'&&!pricingCatalog)loadPricing();
+ if(name==='sandbox'&&!sandboxState)loadSandbox();
 }
 for(const id of tabNames){
  $('#'+id+'-tab').addEventListener('click',()=>switchSection(id));
- $('#'+id+'-tab').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const target=e.key==='Home'?tabNames[0]:e.key==='End'?tabNames.at(-1):tabNames[(tabNames.indexOf(id)+(e.key==='ArrowLeft'?2:1))%3];switchSection(target);$('#'+target+'-tab').focus();}});
+ $('#'+id+'-tab').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const target=e.key==='Home'?tabNames[0]:e.key==='End'?tabNames.at(-1):tabNames[(tabNames.indexOf(id)+(e.key==='ArrowLeft'?tabNames.length-1:1))%tabNames.length];switchSection(target);$('#'+target+'-tab').focus();}});
 }
 let pricingCatalog=null,pricingBusy=false;
 const terms=['monthly','yearly','lifetime'];
@@ -95,3 +96,35 @@ try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)throw Er
 
 
 if(location.hash==='#pricing')switchSection('pricing');
+
+let sandboxState=null,sandboxBusy=false;const sandboxForm=$('#sandbox-form');
+const sandboxCurrency=n=>n==null?'Not offered':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
+for(const [key,label]of Object.entries(FEATURES)){const l=text('label',label),i=document.createElement('input');i.type='checkbox';i.name='sandbox-feature';i.value=key;i.checked=key==='base';l.prepend(i);$('#sandbox-features').append(l);}
+function sandboxSelection(){return [...sandboxForm.querySelectorAll('input[name="sandbox-feature"]:checked')].map(i=>i.value);}
+function sandboxOptions(reset=false){
+ const existing=sandboxState?.licenses.find(x=>x.reference===$('#sandbox-upgrade').value);
+ if(existing){$('#sandbox-term').value='lifetime';$('#sandbox-term').disabled=true;$('#sandbox-renew').checked=false;}else $('#sandbox-term').disabled=false;
+ const term=$('#sandbox-term').value;$('#sandbox-renew').disabled=term==='lifetime';if(term==='lifetime')$('#sandbox-renew').checked=false;
+ for(const i of sandboxForm.querySelectorAll('input[name="sandbox-feature"]')){i.disabled=existing?existing.features.includes(i.value):i.value==='base';if(i.disabled)i.checked=!existing;else if(reset)i.checked=false;}
+ const chosen=sandboxSelection(),prices=chosen.map(f=>sandboxState?.catalog.prices[f][term]);const total=prices.every(n=>Number.isSafeInteger(n))?prices.reduce((a,b)=>a+b,0):null;
+ $('#sandbox-total').textContent='Due now (simulated): '+sandboxCurrency(total)+($('#sandbox-renew').checked?' · renews '+term:'');$('#sandbox-start').disabled=sandboxBusy||!sandboxState?.ready||!sandboxState?.webhookConfigured||!chosen.length||total===null||total<50;
+}
+function renderSandbox(){
+ const prior=$('#sandbox-upgrade').value,select=$('#sandbox-upgrade');select.replaceChildren(new Option('New test license',''));for(const l of sandboxState.licenses.filter(l=>l.term==='lifetime'))select.append(new Option(l.license_id+' · lifetime',l.reference));if([...select.options].some(o=>o.value===prior))select.value=prior;
+ const prices=$('#sandbox-prices');prices.replaceChildren();for(const [k,label]of Object.entries(FEATURES)){const tr=document.createElement('tr');tr.append(text('th',label));for(const t of terms)tr.append(text('td',sandboxCurrency(sandboxState.catalog.prices[k][t])));prices.append(tr);}
+ const ledger=$('#sandbox-ledger');ledger.replaceChildren();for(const p of sandboxState.payments){const r=sandboxState.receipts.find(x=>x.transaction===p.transaction);const tr=document.createElement('tr');for(const v of [p.transaction,p.license,sandboxCurrency(p.amount),p.features.join(', '),r?.buyer||'Pending',r?.owner||'Pending'])tr.append(text('td',v));ledger.append(tr);}
+ const licenses=$('#sandbox-licenses');licenses.replaceChildren();for(const l of sandboxState.licenses){const p=text('p',l.license_id+' · '+l.features.join(', ')+' · '+(l.expires_utc||'Lifetime')+' · '+l.license_key+' (sandbox only)');licenses.append(p);}
+ $('#sandbox-status').textContent='Stripe key: '+(sandboxState.ready?'configured':'not configured')+' · webhook: '+(sandboxState.webhookConfigured?'configured':'not configured')+' · mail: '+(sandboxState.mailConfigured?'configured':'not configured')+' · '+sandboxState.payments.length+' test payment(s).';sandboxOptions();
+}
+async function loadSandbox(){
+ if(sandboxBusy)return;sandboxBusy=true;$('#sandbox-status').textContent='Loading isolated sandbox…';
+ try{sandboxState=await api('sandbox-state');renderSandbox();}catch(e){$('#sandbox-status').textContent=e.message;}finally{sandboxBusy=false;if(sandboxState)sandboxOptions();}
+}
+$('#sandbox-refresh').addEventListener('click',loadSandbox);$('#sandbox-upgrade').addEventListener('change',()=>sandboxOptions(true));sandboxForm.addEventListener('change',()=>sandboxOptions());
+sandboxForm.addEventListener('submit',async e=>{e.preventDefault();if(sandboxBusy||!sandboxState)return;sandboxBusy=true;sandboxOptions();$('#sandbox-status').textContent='Creating secure TEST Checkout…';
+ try{const r=await api('sandbox-start',{features:sandboxSelection(),term:$('#sandbox-term').value,renew:$('#sandbox-renew').checked,upgrade:$('#sandbox-upgrade').value||null});const u=new URL(r.url);if(u.origin!=='https://checkout.stripe.com')throw Error('Invalid checkout address');location.assign(u.href);}catch(e){$('#sandbox-status').textContent=e.message;sandboxBusy=false;sandboxOptions();}
+});
+const returnedSession=new URLSearchParams(location.search).get('sandbox_session');
+if(returnedSession){$('#sandbox-reconcile').hidden=false;$('#sandbox-reconcile-status').textContent='Returned from Stripe. A signed event or server verification must confirm payment.';$('#sandbox-reconcile').addEventListener('click',async()=>{try{await api('sandbox-reconcile',{session:returnedSession});$('#sandbox-reconcile-status').textContent='Stripe confirmed payment. Isolated license and ledger updated.';await loadSandbox();}catch(e){$('#sandbox-reconcile-status').textContent=e.message;}});
+}
+if(location.hash==='#sandbox'||returnedSession)switchSection('sandbox');
