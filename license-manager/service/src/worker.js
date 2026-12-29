@@ -1,3 +1,4 @@
+import {sandboxRoute,verifyStripeEvent} from './stripe-sandbox.js';
 import {readPricing,savePricing} from './pricing.js';
 import {listPurchases,PurchaseConflict} from './purchase-ledger.js';
 import {integration,API_PATHS} from './integration.js';
@@ -15,6 +16,18 @@ class Denied extends Error{}
 
 export default {async fetch(request,env,ctx){
   const path=new URL(request.url).pathname;
+  const sandboxOwner=['/admin/sandbox-state','/admin/sandbox-prices','/admin/sandbox-start','/admin/sandbox-reconcile','/admin/sandbox-send'].includes(path);
+  if(sandboxOwner||path==='/stripe/sandbox-webhook'){
+    if(request.method!=='POST')return reply({error:'POST required'},405);
+    if(sandboxOwner&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.ADMIN_TOKEN)))return reply({error:'Owner authentication required'},401);
+    const raw=await request.text();if(enc.encode(raw).length>(sandboxOwner?16384:250000))return reply({error:'Request too large'},413);
+    let data;
+    if(sandboxOwner){try{data=JSON.parse(raw);if(!data||Array.isArray(data)||typeof data!=='object')throw Error();}catch{return reply({error:'JSON object required'},400);}}
+    else{data=await verifyStripeEvent(raw,request.headers.get('Stripe-Signature'),env.STRIPE_SANDBOX_WEBHOOK,Math.floor(Date.now()/1000));if(!data)return reply({error:'Invalid sandbox webhook signature'},400);}
+    const sandbox=env.LICENSES.get(env.LICENSES.idFromName('commerce-sandbox-v1'));
+    return sandbox.fetch('https://registry'+(sandboxOwner?path:'/internal/sandbox-webhook'),{method:'POST',body:JSON.stringify({data}),headers:{'Content-Type':'application/json'}});
+  }
+
   if(path==='/mobile')return Response.redirect(new URL('/mobile/',request.url),302);
   if((path==='/mobile/'||/^\/mobile\/0\.1\.[0-3]\//.test(path))&&['GET','HEAD'].includes(request.method)){
     const stable=path==='/mobile/',mobileVersion=stable?'0.1.1':path.split('/')[2];const tail=stable?'index.html':path.slice(('/mobile/'+mobileVersion+'/').length)||'index.html';
@@ -134,6 +147,7 @@ export class LicenseRegistry {
       }
       if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
       const path=new URL(request.url).pathname;const {data,bucket,network}=await request.json();const now=Math.floor(Date.now()/1000);
+      if(path.startsWith('/admin/sandbox-')||path==='/internal/sandbox-webhook')return reply(await sandboxRoute(this.state.storage,this.env,path,data,now));
       if(path==='/admin/release'){
         if(data.product!=='piano-letter-recorder'||!/^\d+(?:\.\d+){1,3}$/.test(data.version)||typeof data.notes!=='string'||data.notes.length>6000||!data.artifacts||!Object.keys(data.artifacts).length)throw new TypeError('Invalid release');
         for(const [target,a] of Object.entries(data.artifacts)){
