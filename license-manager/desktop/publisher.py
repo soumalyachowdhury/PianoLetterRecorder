@@ -7,9 +7,14 @@ import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 
 FEATURES={'base':'Piano, rhythm, voice and exports','lyrics':'Words / Roman lyrics','chords':'Basic chord transcription','melody':'Musical note transcription','lessons':'Partner lessons / comparison'}
-HEADERS=['license_id','license_key','customer','status','expires_utc','max_devices','limit_mode','max_public_ips','max_activations',*FEATURES,'notes']
+PURCHASE_FIELDS=['email','license_kind','amount_paid_minor','currency','paid_at','transaction_id','payment_provider']
+HEADERS=[*PURCHASE_FIELDS,'license_id','license_key','customer','status','expires_utc','max_devices','limit_mode','max_public_ips','max_activations',*FEATURES,'notes']
 
 FIELD_HELP={
+ 'email':'Optional purchaser/contact email. For children, use a parent or teacher contact where appropriate. Storing this address does not send email.',
+ 'amount_paid_minor':'Amount in the currency minor unit: for USD/INR, 1999 means 19.99. Blank means unknown/not recorded; 0 means free. Currency is required with an amount.',
+ 'paid_at':'Payment timestamp with timezone, for example 2026-12-28T22:00:00Z. Payment details are matching metadata, not proof of payment. Demo payment fields may be blank.',
+ 'license_kind':'Individual is the usual purchaser license. Demo can omit payment/contact details. This label does not override the features, expiry or limits you choose.',
  'limit_mode':'Choose which limit applies: public_ips counts registered internet connections; installations uses the older active-installation limit. Only the chosen method is enforced, plus the separate lifetime allowance.',
  'max_devices':'Legacy mode only. Maximum activated installation IDs at once, not currently open apps. Deactivating an installation frees a slot. Ignored when public_ips is selected. Shared public demos bypass this legacy limit.',
  'max_public_ips':'Public-IP mode only. Maximum registered public internet addresses. Multiple devices on one Wi-Fi may share an IP; travel, VPNs or ISP changes may add an IP. Slots remain until you release them in Networks / usage. Ignored in legacy mode.',
@@ -51,9 +56,10 @@ class Manager(tk.Tk):
         outer=ttk.Frame(self);outer.pack(fill='both',expand=True);canvas=tk.Canvas(outer,highlightthickness=0);scroll=ttk.Scrollbar(outer,orient='vertical',command=canvas.yview);canvas.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');canvas.pack(fill='both',expand=True);frame=ttk.Frame(canvas,padding=16);window=canvas.create_window(0,0,window=frame,anchor='nw');frame.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')));canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
         header=ttk.Frame(frame);header.pack(fill='x');ttk.Label(header,text='PN License Manager',font=('Segoe UI',18,'bold')).pack(side='left');ttk.Button(header,text='? Help',command=self.help).pack(side='right');ttk.Button(header,text='Private web manager',command=lambda:webbrowser.open(self.config.get('manager_url','https://pn-license-manager.piano-lessons-84b215718d.workers.dev/'))).pack(side='right',padx=6)
         ttk.Label(frame,text='Create a key, choose features, then Publish to server. Give only that key to the user.').pack(anchor='w',pady=5)
+        search=ttk.Frame(frame);search.pack(fill='x',pady=5);ttk.Label(search,text='Find license / name / email / transaction').pack(side='left');self.search=tk.StringVar(self);ttk.Entry(search,textvariable=self.search).pack(side='left',fill='x',expand=True,padx=8)
         listing=ttk.Frame(frame);listing.pack(fill='x')
-        self.tree=ttk.Treeview(listing,columns=('id','customer','status','features','method','active_limit','ip_limit','lifetime_limit'),show='headings',height=6)
-        for name,label,width in [('id','License ID',140),('customer','Customer',150),('status','Status',80),('features','Features',160),('method','Limit method',135),('active_limit','Active limit (legacy)',140),('ip_limit','Public-IP limit',110),('lifetime_limit','Lifetime installs/restores',170)]:self.tree.heading(name,text=label);self.tree.column(name,width=width,stretch=False)
+        self.tree=ttk.Treeview(listing,columns=('id','customer','email','transaction','status','features','method','active_limit','ip_limit','lifetime_limit'),show='headings',height=6)
+        for name,label,width in [('id','License ID',140),('customer','Customer',150),('email','Purchaser email',210),('transaction','Transaction ID',180),('status','Status',80),('features','Features',160),('method','Limit method',135),('active_limit','Active limit (legacy)',140),('ip_limit','Public-IP limit',110),('lifetime_limit','Lifetime installs/restores',170)]:self.tree.heading(name,text=label);self.tree.column(name,width=width,stretch=False)
         self.tree.pack(fill='x');horizontal=ttk.Scrollbar(listing,orient='horizontal',command=self.tree.xview);horizontal.pack(fill='x');self.tree.configure(xscrollcommand=horizontal.set);self.tree.bind('<<TreeviewSelect>>',self.select)
         ttk.Label(frame,text='Select a saved license above to edit it below. Scroll the list horizontally to see all limits. Edit fields, then Publish to server; typing alone does not save changes.',wraplength=950).pack(anchor='w',pady=5)
         actions=ttk.Frame(frame);actions.pack(fill='x',pady=5);ttk.Label(actions,text='Action:').pack(side='left')
@@ -62,13 +68,13 @@ class Manager(tk.Tk):
             b=ttk.Radiobutton(actions,text=label,value=value,variable=self.editor_mode,command=command);b.pack(side='left',padx=8);self.action_buttons.append(b)
         self.edit_label=tk.StringVar(self);ttk.Label(frame,textvariable=self.edit_label,font=('Segoe UI',10,'bold')).pack(anchor='w')
         grid=ttk.Frame(frame);grid.pack(fill='x',pady=10);self.fields={};self.entries={}
-        for i,(key,label) in enumerate([('license_id','License ID'),('license_key','License key'),('customer','Customer (local only)'),('status','Status'),('expires_utc','Expiry (UTC date, optional)'),('limit_mode','Limit method'),('max_devices','Active installations (legacy mode)'),('max_public_ips','Maximum registered public IPs'),('max_activations','Lifetime installations/restores (0 = unlimited)'),('notes','Notes (local only)')]):
+        for i,(key,label) in enumerate([('license_id','License ID'),('license_key','License key'),('customer','Purchaser name / label'),('email','Purchaser / contact email'),('license_kind','License kind'),('amount_paid_minor','Amount paid (minor units, optional)'),('currency','Currency code (USD, INR, etc.)'),('paid_at','Payment date/time (UTC or timezone)'),('transaction_id','Transaction ID'),('payment_provider','Payment provider'),('status','Status'),('expires_utc','Expiry (UTC date, optional)'),('limit_mode','Limit method'),('max_devices','Active installations (legacy mode)'),('max_public_ips','Maximum registered public IPs'),('max_activations','Lifetime installations/restores (0 = unlimited)'),('notes','Private notes')]):
             ttk.Label(grid,text=label).grid(row=i*2,column=0,sticky='nw',pady=3);v=tk.StringVar(self);self.fields[key]=v
             if key=='limit_mode':
                 entry=ttk.Frame(grid);self.limit_radios=[]
                 for text,value in [('Registered public IPs','public_ips'),('Active installations (legacy)','installations')]:
                     b=ttk.Radiobutton(entry,text=text,value=value,variable=v);b.pack(side='left',padx=4);self.limit_radios.append(b)
-            else:entry=ttk.Combobox(grid,textvariable=v,values=('active','draft','revoked'),state='readonly') if key=='status' else ttk.Entry(grid,textvariable=v,width=65)
+            else:entry=ttk.Combobox(grid,textvariable=v,values=('individual','demo') if key=='license_kind' else ('active','draft','revoked'),state='readonly') if key in ('status','license_kind') else ttk.Entry(grid,textvariable=v,width=65)
             entry.grid(row=i*2,column=1,sticky='ew',padx=8);grid.columnconfigure(1,weight=1);self.entries[key]=entry
             if key in FIELD_HELP:
                 ttk.Label(grid,text=FIELD_HELP[key],wraplength=600,foreground='#475569').grid(row=i*2+1,column=1,sticky='w',padx=8,pady=(0,7));ttk.Button(grid,text='?',width=3,command=lambda field=key:self.field_help(field)).grid(row=i*2,column=2,padx=3)
@@ -87,7 +93,7 @@ class Manager(tk.Tk):
         ttk.Button(frame,text='Browse all license access - search / group',command=self.access_browser).pack(anchor='w',pady=5)
         ttk.Button(frame,text='View activated installations / versions',command=self.installations).pack(anchor='w',pady=5)
         ttk.Label(frame,text='Base = instruments/audio/edit/export; Lyrics = words; Chords = chord reference; Melody = note reference; Lessons = two-player sync/comparison.\nExisting users click Refresh license after feature changes. Upgrading with a different key: Activate / upgrade license in the app.\nThe Sheet is a register. To publish Sheet edits, download its Licenses tab as CSV and Import CSV here.',wraplength=840).pack(anchor='w',pady=9)
-        ttk.Button(frame,text='Selected license: networks / usage / CSV',command=self.usage).pack(anchor='w',pady=5);ttk.Label(frame,text='public_ips counts registered internet connections, not devices. Normal updates keep the installation ID. Lifetime allowance counts new installation IDs, including restores that lose the saved ID. Customer names stay in your local register.',wraplength=940).pack(anchor='w');self.refresh()
+        ttk.Button(frame,text='Selected license: networks / usage / CSV',command=self.usage).pack(anchor='w',pady=5);ttk.Label(frame,text='public_ips counts registered internet connections, not devices. Normal updates keep the installation ID. Lifetime allowance counts new installation IDs, including restores that lose the saved ID. Purchaser and payment details stay in your private cloud register. Payment/email fields are optional for demos; email delivery requires a separate mail service.',wraplength=940).pack(anchor='w');self.refresh();self.search.trace_add('write',lambda *_:self.refresh())
         if self.rows:self.choose_existing()
         else:self.new()
         self.after(100,self.pump)
@@ -96,7 +102,8 @@ class Manager(tk.Tk):
     def choose_existing(self):
         if self.active:return
         if not self.rows:return self.new()
-        if not self.tree.selection():self.tree.selection_set('0')
+        if not self.tree.get_children():self.search.set('')
+        if not self.tree.selection():self.tree.selection_set(self.tree.get_children()[0])
         self.select()
     def field_help(self,key):
         text=FIELD_HELP.get(key)
@@ -122,24 +129,30 @@ class Manager(tk.Tk):
                 else:widget.grid_remove()
     def refresh(self):
         self.tree.delete(*self.tree.get_children())
-        for i,r in enumerate(self.rows):self.tree.insert('','end',iid=str(i),values=(r['license_id'],r.get('customer',''),r['status'],', '.join(f for f in FEATURES if str(r.get(f,'')).lower() in ('true','1','yes')), *list_limits(r)))
+        query=self.search.get().strip().lower()
+        for i,r in enumerate(self.rows):
+            if query and not any(query in str(r.get(k,'')).lower() for k in ('license_id','license_key','customer','email','transaction_id','payment_provider')):continue
+            self.tree.insert('','end',iid=str(i),values=(r['license_id'],r.get('customer',''),r.get('email',''),r.get('transaction_id',''),r['status'],', '.join(f for f in FEATURES if str(r.get(f,'')).lower() in ('true','1','yes')), *list_limits(r)))
     def new(self):
         if self.active:return
         self.editing_key=None;self.editor_mode.set('new');self.identity_state(False);self.edit_label.set('Creating a NEW license. Choose an existing license above to upgrade it instead.');self.save_button.configure(text='Create and publish license')
         self.tree.selection_remove(*self.tree.selection())
-        for k,v in self.fields.items():v.set({'license_id':'PN-'+secrets.token_hex(4).upper(),'license_key':'PN-'+secrets.token_hex(16).upper(),'status':'active','max_devices':'2','limit_mode':'public_ips','max_public_ips':'2','max_activations':'0'}.get(k,''))
+        for k,v in self.fields.items():v.set({'license_id':'PN-'+secrets.token_hex(4).upper(),'license_key':'PN-'+secrets.token_hex(16).upper(),'status':'active','max_devices':'2','limit_mode':'public_ips','max_public_ips':'2','max_activations':'0','license_kind':'individual'}.get(k,''))
         for v in self.flags.values():v.set(True)
     def select(self,event=None):
         if self.active:return
         selection=self.tree.selection()
         if not selection:return
         r=self.rows[int(selection[0])];self.editing_key=r['license_key'];self.editor_mode.set('existing');self.edit_label.set('Editing existing license: '+r['license_id']+' - keeps the same license key');self.save_button.configure(text='Update existing license')
-        for k,v in self.fields.items():v.set(str(r.get(k,{'limit_mode':'installations','max_public_ips':2,'max_activations':0}.get(k,''))))
+        for k,v in self.fields.items():v.set('' if r.get(k) is None and k=='amount_paid_minor' else str(r.get(k,{'limit_mode':'installations','max_public_ips':2,'max_activations':0,'license_kind':'individual'}.get(k,''))))
         for k,v in self.flags.items():v.set(str(r.get(k,'')).lower() in ('true','1','yes'))
         self.identity_state(True)
     def current(self):
         original=next((r for r in self.rows if r['license_key']==self.editing_key),{})
-        return {**original,**{k:v.get().strip() for k,v in self.fields.items()},**{k:v.get() for k,v in self.flags.items()}}
+        row={**original,**{k:v.get().strip() for k,v in self.fields.items()},**{k:v.get() for k,v in self.flags.items()}}
+        amount=row['amount_paid_minor'];row['amount_paid_minor']=None if not amount else int(amount) if amount.isdecimal() else amount
+        row['currency']=row['currency'].upper()
+        return row
     def usage(self):
         from owner_usage import UsageWindow
         row=self.current()
@@ -163,7 +176,9 @@ class Manager(tk.Tk):
     def work(self,rows):
         if self.active:return
         try:
-            for row in rows:record(row)
+            for row in rows:
+                if 'amount_paid_minor' in row and isinstance(row['amount_paid_minor'],str):row['amount_paid_minor']=int(row['amount_paid_minor']) if row['amount_paid_minor'].strip() else None
+                record(row)
         except Exception as e:return messagebox.showerror('Check license',str(e),parent=self)
         self.active=True;self.lock_editor();self.status.set('Publishing in the background...')
         def run():
@@ -193,7 +208,7 @@ class Manager(tk.Tk):
                 else:self.rows.append(row)
             self.path.write_text(json.dumps(self.rows,indent=2));self.refresh()
             if rows:
-                index=next(i for i,r in enumerate(self.rows) if r['license_key']==rows[-1]['license_key']);self.tree.selection_set(str(index));self.tree.see(str(index));self.select()
+                index=next(i for i,r in enumerate(self.rows) if r['license_key']==rows[-1]['license_key']);self.search.set('');self.tree.selection_set(str(index));self.tree.see(str(index));self.select()
             self.status.set(f'{len(rows)} license(s) saved locally and published to server. The top list now shows saved limits. Users get the new policy on their next online license check or Refresh license; cached offline access may continue until its signed lease expires.' if error is None else f'{len(rows)} published before error: {error}')
         self.after(100,self.pump)
     def load_cloud(self):

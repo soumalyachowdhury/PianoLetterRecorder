@@ -73,3 +73,28 @@ class AccessTests(unittest.TestCase):
             finally:a.destroy()
 
 if __name__=='__main__':unittest.main()
+
+class PurchaserEditorTests(unittest.TestCase):
+    def test_purchaser_fields_roundtrip_search_and_demo_defaults(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            Path(d,'publisher.json').write_text(json.dumps({'server_url':'https://example.invalid','admin_token':'fixture'}))
+            a=Manager(d);a.withdraw()
+            try:
+                self.assertEqual(a.fields['license_kind'].get(),'individual')
+                self.assertIsNone(a.current()['amount_paid_minor'])
+                for k,v in {'customer':'Example buyer','email':'buyer@example.invalid','amount_paid_minor':'1999','currency':'usd','paid_at':'2026-12-28T22:00:00Z','transaction_id':'TEST-TXN-123','payment_provider':'Test gateway','license_kind':'demo'}.items():a.fields[k].set(v)
+                row=a.current();self.assertEqual(row['amount_paid_minor'],1999);self.assertEqual(row['currency'],'USD')
+                row['base']=True;a.rows=[row];a.refresh();a.choose_existing()
+                self.assertEqual(a.fields['email'].get(),'buyer@example.invalid');self.assertEqual(a.fields['amount_paid_minor'].get(),'1999')
+                a.search.set('TEST-TXN-123');self.assertEqual(a.tree.get_children(),('0',))
+                a.search.set('buyer@example.invalid');self.assertEqual(a.tree.get_children(),('0',))
+                a.search.set('not-present');self.assertEqual(a.tree.get_children(),())
+                a.choose_existing();self.assertEqual(a.search.get(),'')
+                with patch.object(a,'work') as work:a.save();submitted=work.call_args.args[0][0]
+                self.assertEqual(submitted['email'],row['email']);self.assertEqual(submitted['amount_paid_minor'],1999)
+                self.assertEqual(submitted['license_key'],row['license_key'])
+                a.messages.put(([submitted],None));a.pump();saved=json.loads(Path(d,'licenses.json').read_text())
+                self.assertEqual(saved[0]['transaction_id'],'TEST-TXN-123')
+                a.new();a.fields['license_kind'].set('demo');self.assertEqual(a.current()['email'],'');self.assertIsNone(a.current()['amount_paid_minor'])
+            finally:a.destroy()
