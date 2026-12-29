@@ -33,23 +33,25 @@ function render(){
   if(selected.has(key)){const row=el('div',undefined,'summary-row');row.append(el('span',label),el('strong',showPrice(n)));summary.append(row);}
  }
  for(const [key] of terms){const n=totalFor(key),p=$('term-'+key);p.textContent=n===null?'Price pending':dollars(n);$('term-choice-'+key).closest('label').classList.toggle('selected',key===term);}
- const total=totalFor(term),renew=term!=='lifetime'&&$('renew').checked;
+ const total=totalFor(term),isFree=loaded&&total===0,renew=!isFree&&term!=='lifetime'&&$('renew').checked;
  $('total').textContent=total===null?(term?'Price pending':'Select billing term'):dollars(total);$('total').dataset.pending=String(total===null);
  $('total-label').textContent=term?'Subtotal (USD, before tax)':'Estimated total';
- $('renew-label').hidden=!term||term==='lifetime';$('renew').disabled=!term||term==='lifetime';
+ $('renew-label').hidden=!term||term==='lifetime'||isFree;$('renew').disabled=!term||term==='lifetime'||isFree;if(isFree)$('renew').checked=false;
  const billing=!term?'Choose Monthly, Yearly or Lifetime.':termName(term)+' · '+(term==='lifetime'?'One-time purchase':renew?'Automatic renewal':'No automatic renewal');
  $('billing-summary').textContent=billing;$('review-billing').textContent=billing;
  $('review-features').replaceChildren(...features.filter(([k])=>selected.has(k)).map(([,t])=>el('li',t)));
- $('price-status').textContent=failed?'Prices could not be loaded. No payment is available.':!loaded?'Checking published prices…':!term?'Prices appear after you select a billing term.':total===null?'Some selected prices have not been published yet.':'Published prices • Checkout not open yet.';
+ $('price-status').textContent=failed?'Prices could not be loaded. No payment is available.':!loaded?'Checking published prices…':!term?'Prices appear after you select a billing term.':total===null?'Some selected prices have not been published yet.':total===0?'Free license • No payment required.':'Published prices • Paid checkout not open yet.';
  ['features-step','term-step','review-step'].forEach((id,i)=>$(id).hidden=i!==step);
  document.querySelectorAll('.step-track li').forEach((item,i)=>{if(i===step)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');item.dataset.done=String(i<step);});
+ $('free-claim').hidden=!isFree||step!==2;$('paid-preview').hidden=isFree;$('tax-block').hidden=isFree;
  updateTax();
- $('back').hidden=step===0;$('next').textContent=['Continue to billing','Review plan','Checkout coming soon'][step];$('next').disabled=step===2||(step===1&&!term);
+ $('back').hidden=step===0;$('next').textContent=['Continue to billing','Review plan',(isFree?'Free license — no payment':'Checkout coming soon')][step];$('next').disabled=step===2||(step===1&&!term);$('next').hidden=step===2&&isFree;
 }
 function updateTax(){
  const zip=$('tax-zip').value.trim(),subtotal=totalFor(term),key=JSON.stringify([catalog?.revision,term,[...selected].sort(),zip]);
  if(key===lastTaxKey&&taxResult){$('tax-amount').textContent=dollars(taxResult.tax);$('final-amount').textContent=dollars(taxResult.total);return;}
  clearTimeout(taxTimer);taxAbort?.abort();taxResult=null;lastTaxKey='';
+ if(subtotal===0){$('tax-amount').textContent='$0.00';$('final-amount').textContent='$0.00';$('tax-status').textContent='Free license · no payment or tax.';return;}
  $('tax-amount').textContent='—';$('final-amount').textContent='—';
  if(step!==2||subtotal===null||!/^\d{5}$/.test(zip)){$('tax-status').textContent='Enter a five-digit US ZIP code for a sandbox estimate. No real tax is collected.';return;}
  $('tax-status').textContent='Calculating sandbox tax…';
@@ -68,3 +70,15 @@ fetch('https://piano-license-service.piano-lessons-84b215718d.workers.dev/api/v1
  for(const [key]of features)for(const [t] of terms){const n=value.prices[key]?.[t];if(n!==null&&(!Number.isSafeInteger(n)||n<0))throw Error();}
  catalog=value;loaded=true;render();
 }).catch(()=>{failed=true;render();});
+
+let claimChallenge=null,claimBusy=false;
+document.querySelectorAll('input[name="claim-mode"]').forEach(i=>i.addEventListener('change',()=>{const upgrade=document.querySelector('input[name="claim-mode"]:checked').value==='upgrade';$('claim-new').hidden=upgrade;$('claim-upgrade').hidden=!upgrade;$('claim-status').textContent='';}));
+async function claim(action){
+ if(claimBusy||step!==2||totalFor(term)!==0)return;claimBusy=true;const buttons=['claim-send','claim-verify','claim-update'].map($);buttons.forEach(b=>b.disabled=true);$('claim-status').textContent='Please wait…';
+ try{const data={features:[...selected],term,revision:catalog.revision};const body=action==='start'?{...data,email:$('claim-email').value.trim()}:action==='verify'?{challenge:claimChallenge,code:$('claim-code').value.trim()}:{...data,license_key:$('claim-key').value.trim()};
+ const resp=await fetch('https://piano-license-service.piano-lessons-84b215718d.workers.dev/api/v1/free-license/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const r=await resp.json();if(!resp.ok)throw Error(r.error||'Request failed.');
+ if(action==='start'){claimChallenge=r.challenge;$('claim-code-box').hidden=false;$('claim-status').textContent='Check your email for your verification code. It expires in 10 minutes.';}
+ else{if(r.sandbox||r.amount_paid_minor!==0)throw Error('Unverified license result.');$('claim-result-key').textContent=r.license_key;$('claim-result-id').textContent='License '+r.license_id+' · '+r.features.join(', ');$('claim-result').hidden=false;$('claim-status').textContent=r.already_exists?'Your existing license is unchanged.':'Your free license is ready. No payment was made.';}
+ }catch(e){$('claim-status').textContent=e.message||'Free license request unavailable.';}finally{claimBusy=false;buttons.forEach(b=>b.disabled=false);}
+}
+$('claim-send').addEventListener('click',()=>claim('start'));$('claim-verify').addEventListener('click',()=>claim('verify'));$('claim-update').addEventListener('click',()=>claim('upgrade'));
