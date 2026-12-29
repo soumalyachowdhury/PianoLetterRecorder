@@ -1,3 +1,4 @@
+import {purchaseFields,PURCHASE_FIELDS} from './purchase-fields.js';
 import {limits,seedUsage} from './usage.js';
 const features=['base','lyrics','chords','melody','lessons'];
 const yes=v=>v===true||['true','yes','1','on'].includes(String(v).toLowerCase());
@@ -7,6 +8,7 @@ export async function normalizeRow(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new TypeError('License row required');
  const row={license_id:clean(raw.license_id,80),license_key:String(raw.license_key||'').trim().toUpperCase(),customer:clean(raw.customer,200),status:raw.status==='suspended'?'revoked':raw.status,expires_utc:String(raw.expires_utc||'').trim(),max_devices:Number(raw.max_devices??2),...limits({...raw,max_public_ips:Number(raw.max_public_ips??2),max_activations:Number(raw.max_activations??0)}),notes:clean(raw.notes,2000)};
  if(!/^PN-[A-F0-9]{32}$/.test(row.license_key)||!/^[-A-Za-z0-9_]{1,80}$/.test(row.license_id)||!['active','draft','revoked'].includes(row.status)||!Number.isInteger(row.max_devices)||row.max_devices<1||row.max_devices>20)throw new TypeError('Invalid license identity, status or installation limit');
+ Object.assign(row,purchaseFields(raw));
  const expiry=row.expires_utc?Date.parse(row.expires_utc):null;
  if(expiry!==null&&(!Number.isFinite(expiry)||!/(Z|[+-]\d\d:\d\d)$/.test(row.expires_utc)))throw new TypeError('Expiry must include a UTC Z or explicit time-zone offset');
  if(expiry!==null)row.expires_utc=new Date(expiry).toISOString();
@@ -33,6 +35,8 @@ export async function ownerRegister(storage,path,data,now){
 }
 export async function saveManagedRow(tx,path,data,{row,kh,expiry},now){
   const name='owner-register:'+kh,previous=await tx.get(name);revision(data,previous);
+  for(const field of PURCHASE_FIELDS)if(!Object.hasOwn(row,field)&&Object.hasOwn(previous?.row||{},field))row[field]=previous.row[field];
+  if(row.amount_paid_minor!=null&&!row.currency)throw new TypeError('Currency is required with a paid amount');
   const policy=await tx.get('license:'+kh);
   if(path==='/admin/manage-license'){
    if(!['create','update'].includes(data.operation))throw new TypeError('Choose create or update');

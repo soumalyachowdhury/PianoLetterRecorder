@@ -27,7 +27,7 @@ test('upgrade preserves key, activations and networks; optimistic revision preve
  assert.equal((await s.get('seat:'+kh+':test')).secret_hash,'preserved');assert.equal((await s.get('network:'+kh+':test')).id,'retained');
  assert.deepEqual((await integration(s,update,change,111)).features,u.features);
  await assert.rejects(integration(s,update,{...change,idempotency_key:'stale-123456'},112),/changed/);
- const found=await integration(s,get,{license_key:r.license_key},113);assert.equal(found.revision,2);assert(!('customer' in found));
+ const found=await integration(s,get,{license_key:r.license_key},113);assert.equal(found.revision,2);assert(!('notes' in found));
 });
 test('manually created managed licenses can be upgraded by their existing key',async()=>{
  const s=new Store(),key='PN-'+'A'.repeat(32);
@@ -60,4 +60,21 @@ test('authenticated HTTP create/get/update runs through the deployed routing and
  const found=await call(get,{reference:request.reference});assert.equal(found.body.license_key,r.body.license_key);
  const u=await call(update,{reference:request.reference,idempotency_key:'http-upgrade-123',expected_revision:1,features:['base','melody']});
  assert.equal(u.status,200);assert.deepEqual(u.body.features,['base','melody']);
+});
+
+test('purchaser and payment metadata roundtrip; demo can omit contact and payment',async()=>{
+ const s=new Store();const paid={...request,email:'buyer@example.test',customer:'Buyer',license_kind:'individual',amount_paid_minor:1999,currency:'usd',paid_at:'2026-12-28T15:00:00+01:00',transaction_id:'txn-123',payment_provider:'Example gateway'};
+ const r=await integration(s,create,paid,100);assert.equal(r.email,paid.email);assert.equal(r.currency,'USD');assert.equal(r.paid_at,'2026-12-28T14:00:00.000Z');assert.equal(r.amount_paid_minor,1999);
+ const got=await integration(s,get,{reference:request.reference},101);assert.equal(got.transaction_id,'txn-123');
+ const updateRow={reference:request.reference,idempotency_key:'metadata-upgrade-123',expected_revision:1,features:['base','melody']};
+ const changed=await integration(s,update,updateRow,102);assert.equal(changed.email,paid.email);assert.equal(changed.transaction_id,'txn-123');
+ const entry=[...await s.list({prefix:'owner-register:'})][0][1],oldClient={...entry.row};for(const f of ['email','license_kind','amount_paid_minor','currency','paid_at','transaction_id','payment_provider'])delete oldClient[f];
+ const saved=await ownerRegister(s,'/admin/manage-license',{operation:'update',expected_revision:2,row:oldClient},103);assert.equal(saved.row.email,paid.email);assert.equal(saved.row.amount_paid_minor,1999);
+ const demo=await integration(s,create,{reference:'demo-classroom',idempotency_key:'demo-classroom-123',license_kind:'demo',features:['base'],expires_utc:'2027-03-09T00:00:00Z'},104);assert.equal(demo.license_kind,'demo');assert.equal(demo.email,'');assert.equal(demo.amount_paid_minor,null);
+ const policy=[...await s.list({prefix:'license:'})][0][1];assert(!('email' in policy));assert(!('transaction_id' in policy));
+});
+test('malformed purchase fields are rejected atomically',async()=>{
+ for(const fields of [{email:'not-an-email'},{amount_paid_minor:1.1,currency:'USD'},{amount_paid_minor:-1,currency:'USD'},{amount_paid_minor:100},{currency:'123'},{paid_at:'2026-12-28T15:00'},{license_kind:'shared'},{transaction_id:'x'.repeat(201)}]){
+  const s=new Store();await assert.rejects(integration(s,create,{...request,...fields},100));assert.equal(s.rows.size,0);
+ }
 });

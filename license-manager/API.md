@@ -114,3 +114,62 @@ then update the website backend secret. This revokes the previous integration
 credential; it does not change existing licenses, owner authentication or release
 signatures. Source deployments preserve the Cloudflare secret. There is currently
 one trusted integration credential, not separate merchant/tenant accounts.
+
+
+## Purchaser and payment fields
+
+Create and update accept these optional fields, and get returns them:
+
+| Field | Meaning |
+| --- | --- |
+| `customer` | Purchaser name or readable label (existing field). |
+| `email` | Purchaser/contact email, up to 254 characters. Empty string clears it. |
+| `license_kind` | `individual` (create default) or `demo`. A label, not a quota override. |
+| `amount_paid_minor` | Nonnegative integer in the currency's minor unit, or null if not recorded. For a two-decimal currency, 1999 means 19.99. Zero means a recorded zero amount. |
+| `currency` | Three-letter currency code, e.g. USD or INR. Required with a non-null amount. |
+| `paid_at` | Payment timestamp including UTC Z or a time-zone offset; returned normalized to UTC. Empty string clears it. |
+| `transaction_id` | Gateway's transaction/payment ID, up to 200 characters. |
+| `payment_provider` | Gateway name/account namespace, up to 80 characters. |
+
+Example additions to the create request:
+
+```json
+{
+  "customer": "Example purchaser",
+  "email": "buyer@example.com",
+  "license_kind": "individual",
+  "amount_paid_minor": 1999,
+  "currency": "USD",
+  "paid_at": "2026-12-28T22:00:00Z",
+  "transaction_id": "payment-98765",
+  "payment_provider": "your-gateway"
+}
+```
+
+Keep the stable `reference` and unique `idempotency_key` too. Prefer a provider
+payment/entitlement reference to using email as the unique key: a person may buy
+more than once and email addresses can change. Email is a searchable contact,
+not a verified identity, and does not force one license per email. Each individual
+license normally has one purchaser/contact record. Distinct licenses can have the
+same email. Omitted fields are preserved during upgrades; explicit values replace
+that field. These fields describe the current purchase, not a complete accounting
+or multi-payment ledger; the gateway keeps authoritative transaction history.
+
+All purchaser/payment fields remain in the private register and authenticated
+backend response. They are not included in app entitlement tokens or public
+reports. The private web manager's Purchaser & payment details section lets the
+owner view/edit them; the license search also matches email and transaction ID.
+Older desktop owner-manager versions that omit these fields cannot erase them
+accidentally when saving another change.
+
+Free demo licenses may omit email and all payment fields. Do not collect children's
+personal information unnecessarily; a parent/guardian or teacher contact may be
+used. `license_kind: demo` does not itself make a shared unlimited key: explicitly
+set expiry, allowed features and applicable network/activation limits as before.
+Existing special shared-public-demo keys keep their server policy.
+
+Storing an email does **not** send an email. Delivery still requires connecting a
+mail provider to the verified purchase workflow; no mail provider is configured by
+this API change. Only verified backend payment notifications should populate paid
+fields. Idempotent retries return the original response snapshot; use get for the
+latest contact or entitlement values after subsequent updates.
