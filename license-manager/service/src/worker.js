@@ -1,3 +1,4 @@
+import {listPurchases,PurchaseConflict} from './purchase-ledger.js';
 import {integration,API_PATHS} from './integration.js';
 import {ownerRegister,RegisterConflict} from './owner-register.js';
 import {edgeNetwork,limits,seedUsage,enforceNetwork,contact,usageEvent,reportUsage,pruneUsage,licenseRequest} from './usage.js';
@@ -47,6 +48,11 @@ export default {async fetch(request,env,ctx){
     const demoKey=/^PN-[A-F0-9]{32}$/.test(env.PUBLIC_DEMO_KEY||'')?env.PUBLIC_DEMO_KEY:'Ask the owner for a demo key';
     const demo=`<div class="card" style="border-color:#65d0bf"><h2>Download and try the demo</h2><p><strong>Free demo key - all five features enabled</strong></p><p>Copy this key:</p><code style="display:block;padding:18px;background:#0a121b;color:#65d0bf;font-size:20px;word-break:break-all;user-select:all">${demoKey}</code><ol><li>Download the full <strong>Windows</strong> or <strong>Mac</strong> installer above.</li><li>Install and open Piano Letter Recorder.</li><li>Click <strong>License</strong> at the top, or <strong>Help → License and enabled features</strong>.</li><li>Paste the key and click <strong>Activate / upgrade license</strong>.</li></ol><p>Includes instruments, rhythm, voice and exports; lyrics; chord and note transcription; partner lessons and comparison.</p><p><strong>Three-month demo offer. Fixed expiry: March 9, 2027 at 00:00 UTC.</strong> This shared key can be used by multiple demo users. It does not restart a fresh three-month period on each installation.</p></div>`;
     const tutorial=`<div class="card" id="tutorial827">
+      <h2>Microphone chords and feature purchases</h2>
+      <p>The microphone can estimate several pitched notes as editable MIDI. New recordings retain capture-time sample positions through queues, resampling and chord confirmation, so analysis buffering does not shift them along the timeline. See the workflow and feature picker in under one minute, with unhurried narration.</p>
+      <video controls playsinline preload="metadata" style="width:100%;border-radius:8px" src="/downloads/releases/8.32/Piano-Letter-Recorder-8.32-Microphone-Chords-and-Features.mp4"></video>
+      <p><a class="button" href="/downloads/releases/8.32/Piano-Letter-Recorder-8.32-Microphone-Chords-and-Features.mp4">Download the new feature tutorial</a></p>
+      <p>Purchase features is under Help &gt; License and enabled features. It currently opens <a style="color:#65d0bf" href="https://melodiverse.cc">melodiverse.cc</a>; payment-page details and prices are pending publisher setup. Feature choices do not activate a license. Microphone detection is approximate and needs a short analysis buffer.</p>
       <h2>Desktop walkthrough</h2>
       <p>Watch the full workflow, including the full-width studio, optional track hiding, and the transcription Wait / Cancel prompt. About four and a half minutes. The new ten-pad controls and repeat options are covered in the current guides below.</p>
       <video controls playsinline preload="metadata" style="width:100%;border-radius:8px" src="/downloads/releases/8.27/Piano-Letter-Recorder-8.27-Tutorial.mp4"></video>
@@ -89,7 +95,7 @@ export default {async fetch(request,env,ctx){
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/transactions','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -138,6 +144,7 @@ export class LicenseRegistry {
         if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);
       }
       if(API_PATHS.includes(path))return reply(await integration(this.state.storage,path,data,now));
+      if(path==='/admin/transactions')return reply(await listPurchases(this.state.storage,data,now));
       if(path==='/admin/licenses'){
         const rows=await this.state.storage.list({prefix:'license:'});const seats=await this.state.storage.list({prefix:'seat:'});
         return reply({licenses:[...rows.values()].map(r=>({...r,installations:[...seats].filter(([k])=>k.startsWith('seat:'+r.key_hash+':')).map(([k,v])=>({installation:k.split(':')[2],version:v.version||'unknown',first_seen:v.first_seen||v.last_seen,last_seen:v.last_seen}))}))});
@@ -200,7 +207,7 @@ export class LicenseRegistry {
       const response={token:await this.signed(result.payload),key_hash:kh};if(secret)response.activation_secret=secret;
       return reply(response);
     }catch(e){
-      if(e instanceof RegisterConflict)return reply({error:e.message,conflict:true},409);
+      if(e instanceof RegisterConflict||e instanceof PurchaseConflict)return reply({error:e.message,conflict:true},409);
       if(e instanceof Denied)return reply({error:e.message,denied:true},403);
       if(e instanceof TypeError)return reply({error:e.message},400);
       return reply({error:'License service temporarily unavailable. Try again later.'},503);

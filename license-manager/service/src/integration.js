@@ -41,8 +41,8 @@ export async function integration(storage,path,data,now){
   for(const k of ['customer','status','limit_mode','max_devices','max_public_ips','max_activations','expires_utc',...PURCHASE_FIELDS])if(data[k]!==undefined)raw[k]=k==='amount_paid_minor'?data[k]:data[k]??'';
   if(data.features!==undefined)for(const f of FEATURES)raw[f]=data.features.includes(f);
   const normalized=await normalizeRow(raw);
-  const saved=await saveManagedRow(tx,'/admin/manage-license',{operation:create?'create':'update',expected_revision:previous?.revision??null},normalized,now);
-  const response=result(saved.row,data.reference||null);
+  const saved=await saveManagedRow(tx,'/admin/manage-license',{purchase_source:'api',operation:create?'create':'update',expected_revision:previous?.revision??null},normalized,now);
+  const response={...result(saved.row,data.reference||null),history_entry_id:saved.transaction?.entry_id||null,transaction_recorded:Boolean(saved.transaction)};
   if(create)await tx.put(referenceKey,{key_hash:normalized.kh,created_at:now});
   await tx.put(idem,{fingerprint,response,created_at:now});
   return response;

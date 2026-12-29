@@ -152,8 +152,9 @@ more than once and email addresses can change. Email is a searchable contact,
 not a verified identity, and does not force one license per email. Each individual
 license normally has one purchaser/contact record. Distinct licenses can have the
 same email. Omitted fields are preserved during upgrades; explicit values replace
-that field. These fields describe the current purchase, not a complete accounting
-or multi-payment ledger; the gateway keeps authoritative transaction history.
+that field. These fields describe the latest purchase in the license register. Melodiverse
+Accountant also keeps a separate append-only history of saved purchases and
+feature changes; the gateway remains the authority for actual payment status.
 
 All purchaser/payment fields remain in the private register and authenticated
 backend response. They are not included in app entitlement tokens or public
@@ -172,3 +173,43 @@ mail provider to the verified purchase workflow; no mail provider is configured 
 this API change. Only verified backend payment notifications should populate paid
 fields. Idempotent retries return the original response snapshot; use get for the
 latest contact or entitlement values after subsequent updates.
+
+
+## Append-only transaction history
+
+The private web page is **Melodiverse Accountant**, with **PN License Management**
+and **Transaction History** tabs at the same existing URL. Each newly saved
+purchase/paid upgrade keeps a snapshot of its amount/currency, supplied payment
+UTC time, provider/transaction ID, purchaser name/email, license ID and all
+features included at that moment. Later contact or feature edits do not overwrite
+that snapshot. Both manual owner saves and the backend API use the same atomic
+history writer.
+
+For a paid upgrade, update the existing license with a **new transaction ID**,
+new amount/payment time and its resulting complete feature set. The response adds
+`history_entry_id` and `transaction_recorded`. Idempotency retries do not append
+another row. A provider/transaction pair already used by another license returns
+409. Changing an already recorded payment's amount/currency/date also returns
+409; do not reuse its ID for a new purchase. Ordinary contact/limit edits create
+no new payment. Feature-only changes get a separately labeled, unpriced feature
+change entry, not another copy of the old amount. Free/demo issuance may have no
+payment details; unknown amounts and dates remain unknown.
+
+On first use, history imports only the latest payment metadata actually present
+in existing private register rows. Such entries are labeled imported snapshots,
+not reconstructed original transactions. Missing earlier purchases, original
+feature sets or dates cannot be recovered from overwritten data. Historical
+conflicting transaction identifiers are retained and flagged for review.
+
+The owner-only history API is `POST /admin/transactions`, using the existing owner
+credential, or `/api/transactions` through the authenticated same-origin manager.
+The website integration credential cannot access it. It accepts optional `query`
+(up to 200 characters) and `after` (the previous response's opaque `next` cursor),
+returning up to 100 matching records and a `next` cursor. Each call scans at most
+500 records; continue with `next` to search older history, including when a page
+has no matches. Records order by time recorded, newest first; supplied payment
+date appears separately. `import_pending` indicates more existing rows remain
+for the bounded metadata import. No full license keys are included in history.
+There is no history edit/delete endpoint. This is purchase/entitlement history,
+not an invoice, tax, refund, chargeback or bank-reconciliation system. A payment
+gateway connection is still required to record real gateway activity automatically.

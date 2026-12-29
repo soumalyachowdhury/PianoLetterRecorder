@@ -1,3 +1,4 @@
+import {recordLicensePurchase} from './purchase-ledger.js';
 import {purchaseFields,PURCHASE_FIELDS} from './purchase-fields.js';
 import {limits,seedUsage} from './usage.js';
 const features=['base','lyrics','chords','melody','lessons'];
@@ -48,6 +49,7 @@ export async function saveManagedRow(tx,path,data,{row,kh,expiry},now){
    await tx.put('license:'+kh,{...policy,key_hash:kh,license_id:row.license_id,status:row.status,features:features.filter(f=>row[f]),max_devices:row.max_devices,...limits(row),expiry,public_demo:policy?.public_demo||false});
   }
   const value={row,key_hash:kh,revision:(previous?.revision||0)+1,updated_at:now};
+  const transaction=path==='/admin/manage-license'?await recordLicensePurchase(tx,row,kh,previous,value.revision,now,data.purchase_source||'manual'):null;
   await tx.put(name,value);
-  return {saved:true,published:path==='/admin/manage-license',row:visible(value)};
+  return {saved:true,published:path==='/admin/manage-license',row:visible(value),transaction};
 }

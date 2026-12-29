@@ -24,3 +24,9 @@ test('authenticated API uses the internal binding, never browser-supplied owner 
  const r=await worker.fetch(new Request('https://manager.example/api/save',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui',Authorization:'Bearer attacker'},body:'{}'}),env,ctx(owner));
  const d=await r.json();assert.equal(d.path,'/admin/manage-license');assert.equal(d.auth,'Bearer fixture-only');
 });
+
+test('private transaction history uses owner authentication and the fixed internal route',async()=>{
+ const request=new Request('https://manager.example/api/transactions',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:JSON.stringify({query:'buyer@example.invalid'})});
+ assert.equal((await worker.fetch(request.clone(),env,{})).status,403);
+ const r=await worker.fetch(request,env,ctx(owner)),d=await r.json();assert.equal(d.path,'/admin/transactions');assert.equal(d.auth,'Bearer fixture-only');
+});

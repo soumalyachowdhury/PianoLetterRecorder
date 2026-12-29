@@ -1,4 +1,4 @@
-# PN License Manager — web only
+# Melodiverse Accountant — web only
 
 The supported owner interface is the private Cloudflare web manager:
 https://pn-license-manager.piano-lessons-84b215718d.workers.dev/
@@ -22,7 +22,7 @@ never be committed to this public repository.
 
 ## Manage a license
 
-Select a saved license on the left; Update existing license preserves its key.
+Use the PN License Management tab to select a saved license on the left; Update existing license preserves its key.
 Edit features, expiry, one selected limit method and the separate lifetime cap.
 Purchaser & payment details includes email, Individual/Demo, amount/currency,
 payment date, transaction ID and provider. Search matches email and transaction ID
@@ -44,3 +44,7 @@ not build or publish a desktop owner application. Existing cloud licenses, usage
 backend integration secrets and the piano application's signed release feed remain
 in their existing Cloudflare storage. Historical desktop source remains in Git
 history only.
+
+## Transaction History
+
+The second tab lists saved purchases/upgrades, dates, names, emails, amounts and currencies, provider/transaction IDs, license IDs and original feature snapshots. Search and load older pages without resetting license edits. Purchases are append-only; current license changes do not overwrite prior amounts. Existing latest metadata is imported with an explicit label; missing older transactions are not invented. See API.md for verified-payment integration and duplicate handling.

@@ -16,7 +16,7 @@ export default {async fetch(request,env,ctx){
   if(path.startsWith('/api/')){
    if(request.method!=='POST')return secure(reply({error:'POST required'},405));
    if(request.headers.get('Origin')!==url.origin||request.headers.get('X-PN-Request')!=='owner-ui'||!request.headers.get('Content-Type')?.startsWith('application/json'))return secure(reply({error:'Same-origin owner request required'},403));
-   const paths={'/api/licenses':'/admin/licenses','/api/register':'/admin/register-list','/api/save':'/admin/manage-license','/api/usage':'/admin/usage','/api/release-network':'/admin/release-network'};
+   const paths={'/api/transactions':'/admin/transactions','/api/licenses':'/admin/licenses','/api/register':'/admin/register-list','/api/save':'/admin/manage-license','/api/usage':'/admin/usage','/api/release-network':'/admin/release-network'};
    if(!paths[path])return secure(reply({error:'Not found'},404));
    const raw=await request.text();if(new TextEncoder().encode(raw).length>16384)return secure(reply({error:'Request too large'},413));
    let data;try{data=JSON.parse(raw);if(!data||Array.isArray(data)||typeof data!=='object')throw Error();}catch{return secure(reply({error:'JSON object required'},400));}
