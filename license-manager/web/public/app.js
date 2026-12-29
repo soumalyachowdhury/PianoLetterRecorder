@@ -128,3 +128,16 @@ const returnedSession=new URLSearchParams(location.search).get('sandbox_session'
 if(returnedSession){$('#sandbox-reconcile').hidden=false;$('#sandbox-reconcile-status').textContent='Returned from Stripe. A signed event or server verification must confirm payment.';$('#sandbox-reconcile').addEventListener('click',async()=>{try{await api('sandbox-reconcile',{session:returnedSession});$('#sandbox-reconcile-status').textContent='Stripe confirmed payment. Isolated license and ledger updated.';await loadSandbox();}catch(e){$('#sandbox-reconcile-status').textContent=e.message;}});
 }
 if(location.hash==='#sandbox'||returnedSession)switchSection('sandbox');
+
+
+let freeChallenge=null,freeBusy=false;
+async function freeTestAction(action){
+ if(freeBusy)return;freeBusy=true;$('#free-test-status').textContent='Working in isolated free-license test registry…';
+ try{const c=await api('pricing'),data={term:$('#free-test-term').value,features:$('#free-test-features').value.split(','),revision:c.revision};
+ if(action==='start'){const r=await api('free-test/start',{...data,email:'soumalyachowdhury@gmail.com'});freeChallenge=r.challenge;$('#free-test-verify').disabled=false;$('#free-test-status').textContent='TEST verification code emailed to owner. Enter the code within 10 minutes.';}
+ else{const r=await api('free-test/'+action,action==='verify'?{challenge:freeChallenge,code:$('#free-test-code').value.trim()}:{...data,license_key:$('#free-test-key').value.trim()});if(action==='verify')$('#free-test-key').value=r.license_key;$('#free-test-result').textContent=[r.license_id,'Features: '+r.features.join(', '),'Amount: $0.00','Transaction: '+(r.transaction_id||'No new transaction'),'License expiry: '+(r.expires_utc||'Lifetime'),'Isolated test only'].join('\n');$('#free-test-status').textContent='Success — no Stripe payment or production license change.';}
+ }catch(e){$('#free-test-status').textContent=e.message;}finally{freeBusy=false;}
+}
+$('#free-test-start').addEventListener('click',()=>freeTestAction('start'));
+$('#free-test-verify').addEventListener('click',()=>freeTestAction('verify'));
+$('#free-test-upgrade').addEventListener('click',()=>freeTestAction('upgrade'));
