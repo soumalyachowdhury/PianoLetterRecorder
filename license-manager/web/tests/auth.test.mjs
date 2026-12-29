@@ -31,6 +31,10 @@ test('main license deletion is owner-only and uses the fixed internal route',asy
  const foreign=new Request('https://manager.example/api/delete-licenses',{method:'POST',headers:{Origin:'https://attacker.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:'{}'});
  assert.equal((await worker.fetch(foreign,env,ctx(owner))).status,403);
 });
+test('main transaction deletion requires owner and same-origin requests',async()=>{
+ const req=new Request('https://manager.example/api/delete-transactions',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:'{}'});
+ assert.equal((await worker.fetch(req.clone(),env,{})).status,403);const r=await worker.fetch(req,env,ctx(owner));assert.equal((await r.json()).path,'/admin/delete-transactions');
+});
 
 test('private transaction history uses owner authentication and the fixed internal route',async()=>{
  const request=new Request('https://manager.example/api/transactions',{method:'POST',headers:{Origin:'https://manager.example','Content-Type':'application/json','X-PN-Request':'owner-ui'},body:JSON.stringify({query:'buyer@example.invalid'})});

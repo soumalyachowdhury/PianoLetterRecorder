@@ -37,3 +37,5 @@
 .test-cleanup-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.test-cleanup-controls span{color:#b9b0cb}.test-cleanup-controls .danger{border-color:#d3747a;color:#ffc8cd}.test-license-row{display:flex;gap:12px;align-items:flex-start;overflow-wrap:anywhere}.test-license-row input,.test-select-cell input{width:18px!important;height:18px!important;min-height:18px!important;flex:0 0 18px;margin-top:5px}.test-select-cell{width:42px}
 
 .license-select-row{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:center}.license-select-row>input{width:18px;height:18px;margin:0;accent-color:#cb3434}.license-select-row .license-item{width:100%}
+
+[data-transaction-select]{width:18px;height:18px;accent-color:#cb3434}

@@ -8,6 +8,12 @@ In **PN License Management**, tick the checkboxes beside the licenses you want t
 
 Deletion removes each selected license's policy, private register row, usage summaries, sessions, daily activity, device activations, network registrations, and request counts. The usage report is refreshed too. Other licenses and payment history remain. It does not refund payments or cancel subscriptions. Deleted licenses cannot activate or refresh, although an existing offline lease may remain valid until it expires. A changed cloud revision requires you to reload and select the license again. A deleted key cannot be republished accidentally; create a new key if needed.
 
+## Main Transaction History
+
+Each saved purchase, paid upgrade, feature change, renewal, revocation, or reinstatement appears as a separate entry for the same license. The **Reason** column explains the event, including added or removed features and changed expiry. The original amount and feature snapshot remain on each entry. Contact and device-limit edits do not create extra purchase entries. Older entries show the facts that were saved; earlier events that were never retained cannot be reconstructed.
+
+Use the search field to find a license and see its entries together. **Load older transactions** continues through earlier pages. Tick individual entries, or choose **Select all shown**, then **Delete selected transactions**. The confirmation names the selected transactions and their licenses. Only the selected history entries are removed. The license, features, activations, usage history, and other transactions remain unchanged. Searching or refreshing clears the selection. Internal deletion markers prevent imports or payment retries from recreating deleted history entries. This does not delete Stripe records, refund payments, or cancel subscriptions.
+
 ## Remove test records
 
 In **Payment testing**, select individual test licenses or use **Select all**, then **Delete selected licenses**. Confirm the selected records. Deleting a test license also removes its usage summaries, daily activity, sessions, activation seats, registered networks, and request counts. Other licenses remain unchanged. Deleted licenses can no longer activate or refresh; already issued offline leases can last until their expiry.
