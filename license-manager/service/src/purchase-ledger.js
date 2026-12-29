@@ -8,6 +8,7 @@ export class PurchaseConflict extends Error{}
 async function append(tx,row,kh,revision,now,{source,kind,payment=true,id}={}){
  const entry_id=await hash(id||'license-event|'+kh+'|'+revision);
  const previous=await tx.get('purchase:'+entry_id);
+ if(previous?.deleted)return null;
  if(previous){
   if(previous.key_hash!==kh)throw new PurchaseConflict('This payment transaction is already linked to another license.');
   if(payment&&PAYMENT.some(k=>(previous[k]??null)!==(row[k]??null)))throw new PurchaseConflict('This transaction is already recorded with different payment details. Use a new transaction ID for a new purchase.');

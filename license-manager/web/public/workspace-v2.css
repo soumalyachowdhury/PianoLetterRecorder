@@ -33,3 +33,5 @@
 #sandbox-licenses p{background:#f7fafc;border:1px solid #dce5eb;border-radius:8px;padding:12px;overflow-wrap:anywhere}
 #sandbox-panel .table-wrap{max-height:60vh}
 @media(max-width:800px){.transactions-panel{padding:15px}.price-editor,.test-form{padding:12px}.transactions-panel .section-title{flex-wrap:wrap}.price-editor .table-wrap{overflow-x:auto}.price-editor th:first-child{min-width:155px}.price-editor th,.price-editor td{padding:9px}.price-editor input[type=number]{min-width:100px}}
+
+.test-cleanup-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.test-cleanup-controls span{color:#b9b0cb}.test-cleanup-controls .danger{border-color:#d3747a;color:#ffc8cd}.test-license-row{display:flex;gap:12px;align-items:flex-start;overflow-wrap:anywhere}.test-license-row input,.test-select-cell input{width:18px!important;height:18px!important;min-height:18px!important;flex:0 0 18px;margin-top:5px}.test-select-cell{width:42px}

@@ -1,3 +1,4 @@
+import {testCleanup} from './test-cleanup.js';
 const $=s=>document.querySelector(s),form=$('#editor');
 const FEATURES={base:'Base · instruments, rhythm, voice & exports',lyrics:'Lyrics · words / Roman text',chords:'Chords · basic chord transcription',melody:'Melody · musical note transcription',lessons:'Lessons · partner exchange & comparison'};
 const HELP={
@@ -60,11 +61,12 @@ async function loadPricing(){
  try{pricingCatalog=await api('pricing');renderPricing();$('#pricing-status').textContent='Loaded. Enter prices and publish when ready.';$('#pricing-save').disabled=false;}catch(e){$('#pricing-status').textContent=e.message;}finally{pricingBusy=false;}
 }
 $('#pricing-refresh').addEventListener('click',loadPricing);
+const editPrices=text('button','Edit prices');editPrices.type='button';editPrices.title='Change prices, then Save & publish prices';$('#pricing-refresh').before(editPrices);editPrices.onclick=async()=>{if(!pricingCatalog)await loadPricing();const first=$('#pricing-body input');if(first){first.focus();first.select();$('#pricing-status').textContent='Edit any amount below, then Save & publish prices. Existing purchases retain their recorded amounts.';}};
 $('#pricing-form').addEventListener('submit',async e=>{
  e.preventDefault();if(pricingBusy||!pricingCatalog)return;
  const prices={};for(const key of Object.keys(FEATURES)){prices[key]={};for(const term of terms){const v=e.currentTarget.elements.namedItem(key+'-'+term).value;prices[key][term]=v===''?null:Math.round(Number(v)*100);}}
  pricingBusy=true;$('#pricing-save').disabled=true;$('#pricing-status').textContent='Publishing…';
- try{pricingCatalog=await api('pricing-save',{currency:'USD',revision:pricingCatalog.revision,prices});renderPricing();$('#pricing-status').textContent='Published. Checkout is not enabled yet.';}catch(err){$('#pricing-status').textContent=err.message;}finally{pricingBusy=false;$('#pricing-save').disabled=false;}
+ try{pricingCatalog=await api('pricing-save',{currency:'USD',revision:pricingCatalog.revision,prices});renderPricing();$('#pricing-status').textContent='Prices published to the customer page. Existing purchases are unchanged. Live payments remain disabled.';}catch(err){$('#pricing-status').textContent=err.message;}finally{pricingBusy=false;$('#pricing-save').disabled=false;}
 });
 const historyKinds={purchase:'Purchase',upgrade:'Purchase / upgrade',license_issued:'License issued',feature_change:'Feature change (no new payment)',imported_purchase:'Imported purchase metadata',imported_purchase_conflict:'Imported conflicting transaction ID'};
 function transactionMoney(row){
@@ -98,6 +100,7 @@ try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)throw Er
 if(location.hash==='#pricing')switchSection('pricing');
 
 let sandboxState=null,sandboxBusy=false;const sandboxForm=$('#sandbox-form');
+const cleanupControls=testCleanup({api,reload:loadSandbox});
 const sandboxCurrency=n=>n==null?'Not offered':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
 for(const [key,label]of Object.entries(FEATURES)){const l=text('label',label),i=document.createElement('input');i.type='checkbox';i.name='sandbox-feature';i.value=key;i.checked=key==='base';l.prepend(i);$('#sandbox-features').append(l);}
 function sandboxSelection(){return [...sandboxForm.querySelectorAll('input[name="sandbox-feature"]:checked')].map(i=>i.value);}
@@ -107,13 +110,14 @@ function sandboxOptions(reset=false){
  const term=$('#sandbox-term').value;$('#sandbox-renew').disabled=term==='lifetime';if(term==='lifetime')$('#sandbox-renew').checked=false;
  for(const i of sandboxForm.querySelectorAll('input[name="sandbox-feature"]')){i.disabled=existing?existing.features.includes(i.value):i.value==='base';if(i.disabled)i.checked=!existing;else if(reset)i.checked=false;}
  const chosen=sandboxSelection(),prices=chosen.map(f=>sandboxState?.catalog.prices[f][term]);const total=prices.every(n=>Number.isSafeInteger(n))?prices.reduce((a,b)=>a+b,0):null;
- $('#sandbox-total').textContent='Due now (simulated): '+sandboxCurrency(total)+($('#sandbox-renew').checked?' · renews '+term:'');$('#sandbox-start').disabled=sandboxBusy||!sandboxState?.ready||!sandboxState?.webhookConfigured||!chosen.length||total===null||total<50;
+ $('#sandbox-total').textContent='Test subtotal before tax: '+sandboxCurrency(total)+($('#sandbox-renew').checked?' · renews '+term:'');$('#sandbox-start').disabled=sandboxBusy||!sandboxState?.ready||!sandboxState?.webhookConfigured||!chosen.length||total===null||total<50;
 }
 function renderSandbox(){
  const prior=$('#sandbox-upgrade').value,select=$('#sandbox-upgrade');select.replaceChildren(new Option('New test license',''));for(const l of sandboxState.licenses.filter(l=>l.term==='lifetime'))select.append(new Option(l.license_id+' · lifetime',l.reference));if([...select.options].some(o=>o.value===prior))select.value=prior;
  const prices=$('#sandbox-prices');prices.replaceChildren();for(const [k,label]of Object.entries(FEATURES)){const tr=document.createElement('tr');tr.append(text('th',label));for(const t of terms)tr.append(text('td',sandboxCurrency(sandboxState.catalog.prices[k][t])));prices.append(tr);}
  const ledger=$('#sandbox-ledger');ledger.replaceChildren();for(const p of sandboxState.payments){const r=sandboxState.receipts.find(x=>x.transaction===p.transaction);const tr=document.createElement('tr');for(const v of [p.transaction,p.license,sandboxCurrency(p.amount),p.features.join(', '),r?.buyer||'Pending',r?.owner||'Pending'])tr.append(text('td',v));ledger.append(tr);}
  const licenses=$('#sandbox-licenses');licenses.replaceChildren();for(const l of sandboxState.licenses){const p=text('p',l.license_id+' · '+l.features.join(', ')+' · '+(l.expires_utc||'Lifetime')+' · '+l.license_key+' (sandbox only)');licenses.append(p);}
+ cleanupControls.render(sandboxState);
  $('#sandbox-status').textContent='Stripe key: '+(sandboxState.ready?'configured':'not configured')+' · webhook: '+(sandboxState.webhookConfigured?'configured':'not configured')+' · mail: '+(sandboxState.mailConfigured?'configured':'not configured')+' · '+sandboxState.payments.length+' test payment(s).';sandboxOptions();
 }
 async function loadSandbox(){

@@ -1,3 +1,4 @@
+import {cleanupSandbox} from './sandbox-cleanup.js';
 import {FEATURE_KEYS,TERMS,readPricing,savePricing} from './pricing.js';
 import {normalizeRow,saveManagedRow} from './owner-register.js';
 export const SOFTWARE_TAX_CODE='txcd_10202000';
@@ -47,14 +48,14 @@ export function quote(catalog,data,existing){
  return {features:FEATURE_KEYS.filter(f=>data.features.includes(f)),term:data.term,renew:data.renew,total,amounts:Object.fromEntries(data.features.map((f,i)=>[f,amounts[i]])),revision:catalog.revision};
 }
 export function checkoutForm(order){
- const f=new URLSearchParams();const recurring=order.renew;f.set('mode',recurring?'subscription':'payment');f.set('success_url',ORIGIN+'/?sandbox_session={CHECKOUT_SESSION_ID}#sandbox');f.set('cancel_url',ORIGIN+'/#sandbox');f.set('customer_email',OWNER);f.set('client_reference_id',order.id);f.set('metadata[sandbox_order]',order.id);f.set('allowed_payment_method_types[0]','card');f.set('adaptive_pricing[enabled]','false');if(order.taxEnabled){f.set('automatic_tax[enabled]','true');f.set('billing_address_collection','required');}
+ const f=new URLSearchParams();const recurring=order.renew;f.set('mode',recurring?'subscription':'payment');f.set('success_url',order.appReturn?'https://piano-license-service.piano-lessons-84b215718d.workers.dev/purchase/return':ORIGIN+'/?sandbox_session={CHECKOUT_SESSION_ID}#sandbox');f.set('cancel_url',order.appReturn?'https://piano-license-service.piano-lessons-84b215718d.workers.dev/purchase/return':ORIGIN+'/#sandbox');f.set('customer_email',OWNER);f.set('client_reference_id',order.id);f.set('metadata[sandbox_order]',order.id);f.set('allowed_payment_method_types[0]','card');f.set('adaptive_pricing[enabled]','false');if(order.taxEnabled){f.set('automatic_tax[enabled]','true');f.set('billing_address_collection','required');}
  if(recurring)f.set('subscription_data[metadata][sandbox_order]',order.id);
  order.features.forEach((feature,i)=>{const k='line_items['+i+']';f.set(k+'[quantity]','1');f.set(k+'[price_data][currency]','usd');f.set(k+'[price_data][unit_amount]',String(order.amounts[feature]));f.set(k+'[price_data][product_data][name]','TEST - Piano Letter Recorder: '+NAMES[feature]);if(order.taxEnabled){f.set(k+'[price_data][tax_behavior]','exclusive');f.set(k+'[price_data][product_data][tax_code]',SOFTWARE_TAX_CODE);}if(recurring)f.set(k+'[price_data][recurring][interval]',order.term==='monthly'?'month':'year');});
  return f;
 }
-async function start(storage,env,data,now){
- const existing=data.upgrade?await storage.get('sandbox-license:'+data.upgrade):null;if(data.upgrade&&!existing)throw new TypeError('Sandbox license not found');
- const catalog=await sandboxPricing(storage),q=quote(catalog,data,existing),id=rand(),order={...q,id,created:now,taxEnabled:true,upgrade:data.upgrade||null,reference:existing?.reference||id};
+export async function start(storage,env,data,now){
+ const existing=data.upgrade?await storage.get('sandbox-license:'+data.upgrade):null;if(data.upgrade&&(!existing||existing.deleted))throw new TypeError('Sandbox license not found');
+ const catalog=await sandboxPricing(storage),q=quote(catalog,data,existing),id=data.appOrderId||rand(),order={...q,id,created:now,taxEnabled:true,upgrade:data.upgrade||null,reference:existing?.reference||id,appReturn:data.appReturn===true};
  await storage.put('sandbox-order:'+id,order);
  const session=await stripeCall(env,'checkout/sessions',checkoutForm(order),'melodiverse-test-'+id);
  if(!validId(session.id,'cs_test_')||typeof session.url!=='string'||new URL(session.url).origin!=='https://checkout.stripe.com')throw Error('Invalid sandbox checkout');
@@ -75,6 +76,7 @@ export async function fulfill(storage,order,payment,now){
  return storage.transaction(async tx=>{
   const prior=await tx.get('sandbox-payment:'+payment.id);if(prior){if(prior.order!==order.id)throw Error('Payment already bound to another order');return prior;}
   const current=await tx.get('sandbox-license:'+order.reference);
+  if(current?.deleted)return {ignored:true,deleted:true,order:order.id,reference:order.reference};
   if(order.upgrade&&!current)throw Error('Missing test license');
   if(current&&current.term!==order.term)throw Error('Sandbox mixed terms are unsupported');
   if(current&&!order.upgrade&&current.order!==order.id)throw Error('Unexpected existing license');
@@ -90,7 +92,7 @@ export async function fulfill(storage,order,payment,now){
   const license={reference:order.reference,order:current?.order||order.id,kh:norm.kh,term:order.term,features,subscription:payment.subscription??null,periodEnd:expires,license_id:saved.row.license_id,license_key:saved.row.license_key,expires_utc:saved.row.expires_utc};
   await tx.put('sandbox-license:'+order.reference,license);
   const result={order:order.id,transaction:payment.id,license:license.license_id,reference:license.reference,amount:payment.amount,subtotal:order.total,tax:payment.tax??0,features,expires_utc:license.expires_utc,history_entry_id:saved.transaction?.entry_id||null};
-  await tx.put('sandbox-payment:'+payment.id,result);
+  await tx.put('sandbox-payment:'+payment.id,result);await tx.put('app-fulfilled:'+order.id,result);
   await tx.put('sandbox-receipt:'+payment.id,{transaction:payment.id,buyer:{state:'pending',text:receiptText(order,license,payment,false)},owner:{state:'pending',text:receiptText(order,license,payment,true)}});
   return result;
  });
@@ -112,7 +114,7 @@ async function sendReceipt(storage,env,transaction){
   await storage.transaction(async tx=>{const r=await tx.get(name);r[role].state=state;r[role].messageId=messageId;await tx.put(name,r);});
  }
 }
-async function reconcile(storage,env,id,now){
+export async function reconcile(storage,env,id,now){
  if(!validId(id,'cs_test_'))throw new TypeError('Invalid sandbox session');
  const session=await stripeCall(env,'checkout/sessions/'+id);
  const order=await storage.get('sandbox-order:'+session.metadata?.sandbox_order);
@@ -137,8 +139,9 @@ async function webhook(storage,env,event,now){
  return {ignored:true};
 }
 export async function sandboxRoute(storage,env,path,data,now){
+ if(path==='/admin/sandbox-delete')return cleanupSandbox(storage,data,now);
  if(path==='/admin/sandbox-state'){
-  const catalog=await sandboxPricing(storage),licenses=[...(await storage.list({prefix:'sandbox-license:',limit:100})).values()],payments=[...(await storage.list({prefix:'sandbox-payment:',limit:100})).values()],receipts=[...(await storage.list({prefix:'sandbox-receipt:',limit:100})).values()].map(r=>({transaction:r.transaction,buyer:r.buyer.state,owner:r.owner.state}));
+  const catalog=await sandboxPricing(storage),licenses=[...(await storage.list({prefix:'sandbox-license:',limit:1000})).values()].filter(r=>!r.deleted),payments=[...(await storage.list({prefix:'sandbox-payment:',limit:1000})).values()].filter(r=>!r.deleted),receipts=[...(await storage.list({prefix:'sandbox-receipt:',limit:100})).values()].map(r=>({transaction:r.transaction,buyer:r.buyer.state,owner:r.owner.state}));
   return {catalog,ready:testKey(env),webhookConfigured:typeof env.STRIPE_SANDBOX_WEBHOOK==='string'&&env.STRIPE_SANDBOX_WEBHOOK.startsWith('whsec_'),mailConfigured:!!(env.SANDBOX_EMAIL&&env.SANDBOX_EMAIL_FROM),licenses,payments,receipts};
  }
  if(path==='/admin/sandbox-prices')return savePricing(storage,data);
