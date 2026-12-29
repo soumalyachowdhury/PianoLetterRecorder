@@ -1,3 +1,4 @@
+import {freeLicense} from './free-license.js';
 import {taxPreview} from './tax-preview.js';
 import {sandboxRoute,verifyStripeEvent} from './stripe-sandbox.js';
 import {readPricing,savePricing} from './pricing.js';
@@ -18,6 +19,23 @@ class Denied extends Error{}
 export default {async fetch(request,env,ctx){
   const path=new URL(request.url).pathname;
   if(path==='/favicon.svg'&&['GET','HEAD'].includes(request.method))return new Response(request.method==='HEAD'?null:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#ffe1bf"/><stop offset="1" stop-color="#b185f9"/></linearGradient></defs><circle cx="32" cy="32" r="29" fill="#14121d" stroke="#e0ad7b" stroke-width="2.5"/><g fill="url(#a)" transform="translate(32 32) skewX(-12)"><rect x="-19" y="-12" width="6" height="24" rx="3"/><rect x="-9" y="-20" width="6" height="40" rx="3"/><rect x="1" y="-25" width="6" height="50" rx="3"/><rect x="11" y="-15" width="6" height="30" rx="3"/></g></svg>',{headers:{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
+  const freeMatch=path.match(/^\/api\/v1\/free-license\/(start|verify|upgrade)$/),freeTest=path.match(/^\/admin\/free-test\/(start|verify|upgrade)$/);
+  if(freeMatch||freeTest){
+    const origin='https://sound.melodiverse.cc',headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','Cache-Control':'no-store'};
+    const out=(body,status=200)=>Response.json(body,{status,headers});
+    if(freeTest){if(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.ADMIN_TOKEN))return out({error:'Owner authentication required'},401);}
+    else {if(request.headers.get('Origin')!==origin)return out({error:'Invalid origin'},403);if(request.method==='OPTIONS')return new Response(null,{status:204,headers});}
+    if(request.method!=='POST'||!request.headers.get('Content-Type')?.startsWith('application/json'))return out({error:'POST JSON required'},405);
+    if(Number(request.headers.get('Content-Length'))>2048)return out({error:'Request too large'},413);
+    try{const raw=await request.text();if(raw.length>2048)return out({error:'Request too large'},413);const data=JSON.parse(raw);
+      const bucket=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
+      const registry=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
+      const supplied=freeTest?await (await registry.fetch('https://registry/public/pricing')).json():null;
+      const service=freeTest?env.LICENSES.get(env.LICENSES.idFromName('free-claim-test-v1')):registry;
+      const r=await service.fetch('https://registry/internal/free-license/'+(freeTest?'test/':'live/')+(freeTest||freeMatch)[1],{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,bucket,supplied})});
+      return new Response(r.body,{status:r.status,headers:{...headers,'Content-Type':'application/json'}});
+    }catch{return out({error:'Free license service unavailable.'},503);}
+  }
   const sandboxOwner=['/admin/sandbox-state','/admin/sandbox-prices','/admin/sandbox-start','/admin/sandbox-reconcile','/admin/sandbox-send'].includes(path);
   if(sandboxOwner||path==='/stripe/sandbox-webhook'){
     if(request.method!=='POST')return reply({error:'POST required'},405);
@@ -150,6 +168,7 @@ export class LicenseRegistry {
     const now=Math.floor(Date.now()/1000);const rows=await this.state.storage.list({prefix:'limit:'});
     const expired=[...rows].filter(([,v])=>v.until<=now).map(([k])=>k);
     if(expired.length)await this.state.storage.delete(expired);
+    const claims=await this.state.storage.list({prefix:'free-challenge:',limit:1000});const expiredClaims=[...claims].filter(([,v])=>v.expires<=now).map(([k])=>k);if(expiredClaims.length)await this.state.storage.delete(expiredClaims);
     await pruneUsage(this.state.storage,now);await this.state.storage.setAlarm(Date.now()+600000);
   }
   async signed(payload){
@@ -163,7 +182,9 @@ export class LicenseRegistry {
         const release=await this.state.storage.get('release:stable');return reply(release?{release:await this.signed(release)}:{available:false});
       }
       if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
-      const path=new URL(request.url).pathname;const {data,bucket,network,catalog}=await request.json();const now=Math.floor(Date.now()/1000);
+      const path=new URL(request.url).pathname;const {data,bucket,network,catalog,supplied}=await request.json();const now=Math.floor(Date.now()/1000);
+      const free=path.match(/^\/internal\/free-license\/(test|live)\/(start|verify|upgrade)$/);
+      if(free){if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);return reply(await freeLicense(this.state.storage,this.env,free[2],data,{sandbox:free[1]==='test',bucket,supplied,now}));}
       if(path==='/internal/tax-preview')return await taxPreview(this.state.storage,this.env,catalog,data,bucket,now);
       if(path.startsWith('/admin/sandbox-')||path==='/internal/sandbox-webhook')return reply(await sandboxRoute(this.state.storage,this.env,path,data,now));
       if(path==='/admin/release'){
