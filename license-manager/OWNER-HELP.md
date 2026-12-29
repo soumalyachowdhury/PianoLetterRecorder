@@ -45,3 +45,7 @@ Customer totals count distinct normalized emails in the current license register
 ## App purchase testing
 
 Piano Letter Recorder 8.33 desktop and iPhone 0.1.6 (13) offer **License → Purchase features**. Choose features and a term, continue to Stripe test checkout, return to the app and choose **Check purchase**, then apply the verified test license. The original license can be restored from the same page. Test licenses are separate from production licenses; no real money is collected.
+
+## Team portal publishing
+
+The existing GitHub release workflow updates the license service and protected owner manager. Its scoped Cloudflare credential currently excludes the newly added team portal. Publish that portal explicitly from `license-manager/web` with `npm run deploy:team` using the existing authorized Cloudflare connection. Its server-side ADMIN_TOKEN is a Cloudflare secret and must never be committed. Automatic publishing of this third Worker requires a deployment credential scoped to include it; this update does not broaden the existing CI credential.

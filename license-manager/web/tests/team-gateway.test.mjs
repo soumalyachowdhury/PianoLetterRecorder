@@ -14,5 +14,7 @@ test('login uses secure HttpOnly cookies, does not return the session token, and
 test('team sessions are never accepted on the protected primary-owner site; unauthenticated team pages show only login',async()=>{
  assert.equal((await worker.fetch(req('/api/licenses'),{...env,TEAM_LOGIN_ENABLED:'false'},{})).status,403);
  const noCookie=new Request(origin+'/');const r=await worker.fetch(noCookie,env,{});assert.equal(r.status,302);assert.match(r.headers.get('Location'),/\/login\//);
- const page=await worker.fetch(new Request(origin+'/login/'),env,{});assert.equal(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/default-src 'self'/);
+ const canonical={...env,ASSETS:{fetch:async r=>new URL(r.url).pathname.endsWith('.html')?Response.redirect(origin+'/team-login',307):new Response('canonical asset')}};
+ const page=await worker.fetch(new Request(origin+'/login/'),canonical,{});assert.equal(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/default-src 'self'/);
+ assert.equal((await worker.fetch(new Request(origin+'/invite/'),canonical,{})).status,200);
 });

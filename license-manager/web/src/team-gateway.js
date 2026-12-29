@@ -8,7 +8,7 @@ export async function teamIdentity(request,env){const session=cookie(request);if
 export async function teamPublic(request,env){
  if(env.TEAM_LOGIN_ENABLED!=='true')return null;
  const url=new URL(request.url),path=url.pathname;
- if(['/login/','/invite/'].includes(path)&&request.method==='GET')return env.ASSETS.fetch(new Request(new URL(path==='/login/'?'/team-login.html':'/team-invite.html',url),request));
+ if(['/login/','/invite/'].includes(path)&&request.method==='GET')return env.ASSETS.fetch(new Request(new URL(path==='/login/'?'/team-login':'/team-invite',url),request));
  if(['/team-auth.js','/team-auth.css'].includes(path)&&request.method==='GET')return env.ASSETS.fetch(request);
  if(!path.startsWith('/team-auth/'))return null;
  if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||request.headers.get('X-PN-Request')!=='owner-ui'||!request.headers.get('Content-Type')?.startsWith('application/json'))return Response.json({error:'Same-origin JSON request required'},{status:403});
