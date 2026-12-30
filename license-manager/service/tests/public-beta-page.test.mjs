@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 const feed={release:{payload:{version:'8.38',notes:'MIDI to sound estimate: 19.8 ms',artifacts:{'windows-x64':{url:'https://example.invalid/setup.exe'}}}}};
-const env=url=>({PUBLIC_TESTFLIGHT_URL:url,LICENSES:{idFromName:()=>0,get:()=>({fetch:async()=>Response.json(feed)})}});
+const env=url=>({LICENSES:{idFromName:()=>0,get:()=>({fetch:async path=>Response.json(path.endsWith('/internal/testflight/public')?{publication:url?{url}:null}:feed)})}});
 test('public beta invitation is hidden while review is pending and appears only on the download page after publishing',async()=>{
  const root='https://example.invalid/';
  const pending=await(await worker.fetch(new Request(root),env(''),{})).text();

@@ -43,9 +43,19 @@
   ],
   "vars": {
     "SANDBOX_EMAIL_FROM": "test-receipts@melodiverse.cc",
-    "FREE_LICENSE_ENABLED": "true"
+    "FREE_LICENSE_ENABLED": "true",
+    "ASC_KEY_ID": "X94225S6BL",
+    "ASC_ISSUER_ID": "1e306349-0f26-49c2-bc6e-294d46bc7317",
+    "ASC_APP_ID": "6852974721",
+    "ASC_BUILD_ID": "a1f3b0ea-0cfc-4e87-bd88-03c22a976a50",
+    "ASC_GROUP_ID": "9148a4f9-2adf-4f26-ad1d-e695b8e5b58c"
   },
   "compatibility_flags": [
     "nodejs_compat"
-  ]
+  ],
+  "triggers": {
+    "crons": [
+      "0 */4 * * *"
+    ]
+  }
 }
