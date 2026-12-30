@@ -82,7 +82,17 @@ export default {
     return sandbox.fetch('https://registry'+(sandboxOwner?path:'/internal/sandbox-webhook'),{method:'POST',body:JSON.stringify({data}),headers:{'Content-Type':'application/json'}});
   }
 
-  if((path==='/support'||path==='/support/')&&request.method==='GET')return supportPage();
+  // The public support URL leads to the existing authenticated owner workspace.
+  // Only the private admin Worker can retrieve the support UI with its existing secret.
+  if(path==='/support'||path==='/support/'){
+    if(!['GET','HEAD'].includes(request.method))return reply({error:'GET required'},405);
+    return new Response(null,{status:302,headers:{Location:'https://pn-license-manager.piano-lessons-84b215718d.workers.dev/support/','Cache-Control':'no-store, private'}});
+  }
+  if(path==='/admin/support-page'){
+    if(request.method!=='GET')return reply({error:'GET required'},405);
+    if(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.ADMIN_TOKEN))return reply({error:'Owner authentication required'},401);
+    return supportPage();
+  }
   if(['/api/v1/support-report','/support/reports','/support/report-image','/support/reply'].includes(path)){
     if(request.method!=='POST')return reply({error:'POST required'},405);
     const owner=path!=='/api/v1/support-report';
@@ -348,5 +358,6 @@ export class LicenseRegistry {
     }
   }
 }
+
 
 
