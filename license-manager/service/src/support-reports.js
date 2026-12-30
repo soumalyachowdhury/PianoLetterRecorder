@@ -18,6 +18,18 @@ export async function supportReports(storage,env,path,data,bucket,now){
  const existing=await storage.list({prefix:'support-report:',limit:1001});
  for(const [key,row] of existing){if(row.created_at<now-90*86400){if(row.screenshot_key)await env.RELEASE_FILES.delete(row.screenshot_key);await storage.delete(key);existing.delete(key);}}
  if(path==='/internal/support/cleanup')return json({cleaned:true});
+ if(path==='/internal/support/reply'){
+  if(!/^[a-f0-9-]{36}$/.test(data.id||''))return json({error:'Report not found'},404);
+  const key='support-report:'+data.id,row=await storage.get(key),message=clean(data.message,10000);
+  if(!row)return json({error:'Report not found'},404);
+  if(!message)return json({error:'Write a response first'},400);
+  if(!row.email)return json({error:'No email address. Use the phone / WhatsApp composer.'},400);
+  try{if(!env.FREE_EMAIL)throw Error();await env.FREE_EMAIL.send({from:'licenses@melodiverse.cc',to:row.email,subject:'Piano Letter Recorder support: '+row.summary,text:'Support report '+row.id+'\n\n'+message+'\n\nMelodiverse support'});}
+  catch{return json({error:'Email service did not accept the response. Use Open email draft to send it from your email app.',email_sent:false},502);}
+  row.responses=[...(row.responses||[]),{time:now,message,channel:'email',delivery:'accepted by email service'}].slice(-50);
+  row.status=data.resolved===true?'resolved':'replied';row.updated_at=now;await storage.put(key,row);
+  return json({email_sent:true,status:row.status,message:'Response accepted by email service. Inbox delivery is not guaranteed.'});
+ }
  if(path==='/internal/support/submit'){
   const report=validateReport(data),slot=Math.floor(now/900),rateKey='support-rate:'+slot,rate=await storage.get(rateKey)||{total:0,buckets:{}};
   if(rate.total>=100||(rate.buckets[bucket]||0)>=5)return json({error:'Too many reports. Please try again in 15 minutes.'},429);

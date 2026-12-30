@@ -83,14 +83,14 @@ export default {
   }
 
   if((path==='/support'||path==='/support/')&&request.method==='GET')return supportPage();
-  if(['/api/v1/support-report','/support/reports','/support/report-image'].includes(path)){
+  if(['/api/v1/support-report','/support/reports','/support/report-image','/support/reply'].includes(path)){
     if(request.method!=='POST')return reply({error:'POST required'},405);
     const owner=path!=='/api/v1/support-report';
     if(owner&&(!env.SUPPORT_VIEW_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.SUPPORT_VIEW_TOKEN)))return reply({error:'Support owner sign-in required'},401);
     if(Number(request.headers.get('Content-Length'))>1500000)return reply({error:'Report too large'},413);
     try{const raw=await request.text();if(enc.encode(raw).length>1500000)return reply({error:'Report too large'},413);const data=JSON.parse(raw),bucket=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
       const stub=env.LICENSES.get(env.LICENSES.idFromName('support-v1'));
-      return await stub.fetch('https://registry/internal/support/'+(owner?(path.endsWith('report-image')?'image':'list'):'submit'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,bucket})});
+      return await stub.fetch('https://registry/internal/support/'+(owner?(path.endsWith('/reply')?'reply':path.endsWith('report-image')?'image':'list'):'submit'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,bucket})});
     }catch{return reply({error:'Report could not be submitted. Check its fields and screenshot, or try again.'},400);}
   }
   if(path==='/mobile')return Response.redirect(new URL('/mobile/',request.url),302);
