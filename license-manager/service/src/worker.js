@@ -1,3 +1,4 @@
+import {screenSharePage} from './support-screen-page.js';
 import {supportReports} from './support-reports.js';
 import {supportPage} from './support-page.js';
 import {checkApple,publicBeta,privateStatus,readPublicBeta,STATE_KEY} from './testflight-watch.js';
@@ -82,6 +83,16 @@ export default {
     return sandbox.fetch('https://registry'+(sandboxOwner?path:'/internal/sandbox-webhook'),{method:'POST',body:JSON.stringify({data}),headers:{'Content-Type':'application/json'}});
   }
 
+  if((path==='/support/screen'||path==='/support/screen/')&&request.method==='GET')return screenSharePage();
+  if(['/support/screen-request','/support/screen-cancel','/api/v1/support-screen-info','/api/v1/support-screen-accept','/api/v1/support-screen-decline'].includes(path)){
+    if(request.method!=='POST')return reply({error:'POST required'},405);
+    const owner=path.startsWith('/support/');
+    if(owner&&(!env.SUPPORT_VIEW_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.SUPPORT_VIEW_TOKEN)))return reply({error:'Support owner sign-in required'},401);
+    if(Number(request.headers.get('Content-Length'))>6000)return reply({error:'Request too large'},413);
+    try{const raw=await request.text();if(enc.encode(raw).length>6000)return reply({error:'Request too large'},413);const data=JSON.parse(raw);const stub=env.LICENSES.get(env.LICENSES.idFromName('support-v1'));
+      const action=path.split('/').pop().replace('support-','');return await stub.fetch('https://registry/internal/support/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data})});
+    }catch{return reply({error:'Check the report, invitation and Zoom meeting link.'},400);}
+  }
   // The public support URL leads to the existing authenticated owner workspace.
   // Only the private admin Worker can retrieve the support UI with its existing secret.
   if(path==='/support'||path==='/support/'){

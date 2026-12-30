@@ -1,3 +1,4 @@
+import {screenRequests,cleanScreens} from './support-screen.js';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const clean=(v,n=200)=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim().slice(0,n);
 export function validateReport(data){
@@ -17,7 +18,8 @@ export function validateReport(data){
 export async function supportReports(storage,env,path,data,bucket,now){
  const existing=await storage.list({prefix:'support-report:',limit:1001});
  for(const [key,row] of existing){if(row.created_at<now-90*86400){if(row.screenshot_key)await env.RELEASE_FILES.delete(row.screenshot_key);await storage.delete(key);existing.delete(key);}}
- if(path==='/internal/support/cleanup')return json({cleaned:true});
+ if(path==='/internal/support/cleanup'){await cleanScreens(storage,now);return json({cleaned:true});}
+ if(path.startsWith('/internal/support/screen-'))return screenRequests(storage,path,data,now);
  if(path==='/internal/support/reply'){
   if(!/^[a-f0-9-]{36}$/.test(data.id||''))return json({error:'Report not found'},404);
   const key='support-report:'+data.id,row=await storage.get(key),message=clean(data.message,10000);

@@ -36,7 +36,7 @@ export default {async fetch(request,env,ctx){
     const body=(await upstream.text()).replace('<a href="/">Downloads</a>','');
     return new Response(request.method==='HEAD'?null:body,{headers:h});
   }
-  if(['/support/reports','/support/report-image','/support/reply','/api/v1/support-report'].includes(path)){
+  if(['/support/reports','/support/report-image','/support/reply','/support/screen-request','/support/screen-cancel','/api/v1/support-report'].includes(path)){
     if(identity.role!=='owner')return secure(reply({error:'Only the primary owner may access support.'},403));
     if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return secure(reply({error:'Same-origin support request required'},403));
     if(!env.LICENSE_SERVICE)return secure(reply({error:'Private support unavailable'},503));
