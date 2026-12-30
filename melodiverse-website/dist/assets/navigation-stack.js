@@ -3,11 +3,13 @@
   'use strict';
   const SERVICE = 'https://piano-license-service.piano-lessons-84b215718d.workers.dev';
   const SITE = location.origin;
+  const ADMIN = 'https://pn-license-manager.piano-lessons-84b215718d.workers.dev';
   const pages = new Set(['/', '/products/', '/products/demo/', '/products/purchase/']);
   const servicePages = new Set(['/', '/privacy', '/download/ios', '/mobile/']);
   const files = /^\/(?:download\/(?:windows|mac|android|help|chord-guide)|downloads\/releases\/[^?#]+)$/;
   const cleanPath = p => p.replace(/\/index\.html$/, '/') || '/';
   function route(url) {
+    if (url.origin === ADMIN && ['/support','/support/'].includes(url.pathname)) return 'page';
     if (url.origin === SITE && pages.has(cleanPath(url.pathname))) return 'page';
     if (url.origin === SERVICE && servicePages.has(url.pathname)) return 'page';
     if (url.origin === SERVICE && files.test(url.pathname)) return 'download';
@@ -16,7 +18,7 @@
   const labels = {
     '/': 'Melodiverse', '/products/':'Products', '/products/demo/':'Product demos',
     '/products/purchase/':'Configure license', '/privacy':'License privacy',
-    '/download/ios':'iPhone & iPad testing', '/mobile/':'Mobile browser preview'
+    '/support':'Support & testing', '/support/':'Support & testing', '/download/ios':'iPhone & iPad testing', '/mobile/':'Mobile browser preview'
   };
   const label = url => url.origin === SERVICE && url.pathname === '/' ? 'Official downloads' : labels[cleanPath(url.pathname)] || 'Melodiverse';
   let host;
@@ -66,6 +68,7 @@
       const button=document.createElement('button');button.className='mv-layer-button';button.type='button';button.textContent='×  Close';button.setAttribute('aria-label','Close '+label(url));
       const frame=document.createElement('iframe');frame.title=label(url);frame.src=url.href;frame.allow='fullscreen';
       bar.append(heading,note,button);
+      if(url.origin===ADMIN){const login=document.createElement('a');login.className='mv-layer-button';login.href=ADMIN+'/';login.target='_blank';login.rel='noopener noreferrer';login.textContent='Sign in if needed';bar.insertBefore(login,button);}
       // TestFlight is an external Apple service that can deliberately refuse framing.
       if(url.origin===SERVICE && url.pathname==='/download/ios'){
         const external=document.createElement('a');external.className='mv-layer-button';external.href=url.href;external.target='_blank';external.rel='noopener noreferrer';external.textContent='Open TestFlight externally';bar.insertBefore(external,button);
@@ -104,3 +107,4 @@
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&host.isTop(window)){e.preventDefault();e.stopPropagation();host.close();}});
   }
 })();
+
