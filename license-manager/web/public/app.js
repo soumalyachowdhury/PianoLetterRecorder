@@ -104,7 +104,7 @@ async function loadTransactions(reset=true,force=false){
 $('#transaction-refresh').addEventListener('click',()=>loadTransactions(true));$('#transaction-more').addEventListener('click',()=>loadTransactions(false));
 $('#transaction-search').addEventListener('input',()=>{clearTimeout(transactionTimer);transactionTimer=setTimeout(()=>loadTransactions(true),300);});
 
-try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)throw Error('Owner sign-in required. Reload to sign in.');const me=await r.json();currentRole=me.role||'owner';dashboard.setRole(currentRole);if(currentRole!=='owner')for(const name of ['users','sandbox']){const n=tabNames.indexOf(name);if(n>=0)tabNames.splice(n,1);}$('#identity').textContent=me.email+' · '+(currentRole==='owner'?'Primary owner':'Manager');await load();}catch(e){status(e.message);$('#save').disabled=true;}
+try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)throw Error('Owner sign-in required. Reload to sign in.');const me=await r.json();currentRole=me.role||'owner';dashboard.setRole(currentRole);$('#support-open').hidden=currentRole!=='owner';if(currentRole!=='owner')for(const name of ['users','sandbox']){const n=tabNames.indexOf(name);if(n>=0)tabNames.splice(n,1);}$('#identity').textContent=me.email+' · '+(currentRole==='owner'?'Primary owner':'Manager');await load();}catch(e){status(e.message);$('#save').disabled=true;}
 
 
 if(location.hash==='#pricing')switchSection('pricing');
@@ -155,3 +155,9 @@ async function freeTestAction(action){
 $('#free-test-start').addEventListener('click',()=>freeTestAction('start'));
 $('#free-test-verify').addEventListener('click',()=>freeTestAction('verify'));
 $('#free-test-upgrade').addEventListener('click',()=>freeTestAction('upgrade'));
+
+const supportDialog=$('#support-dialog'),supportFrame=$('#support-frame');
+$('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src='/support/';supportDialog.showModal();$('#support-close').focus();});
+$('#support-close').addEventListener('click',()=>supportDialog.close());
+supportDialog.addEventListener('close',()=>{supportFrame.removeAttribute('src');$('#support-open').focus({preventScroll:true});});
+

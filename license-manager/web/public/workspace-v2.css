@@ -39,3 +39,11 @@
 .license-select-row{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:center}.license-select-row>input{width:18px;height:18px;margin:0;accent-color:#cb3434}.license-select-row .license-item{width:100%}
 
 [data-transaction-select]{width:18px;height:18px;accent-color:#cb3434}
+
+#support-dialog{box-sizing:border-box;width:min(1440px,calc(100vw - 40px));height:calc(100dvh - 40px);max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid #514359;background:#15131f;color:#f4edf6;border-radius:16px}
+#support-dialog[open]{display:flex;flex-direction:column}
+.support-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#221c2b}
+.support-dialog-header h2{margin:0;font-size:17px;color:inherit}
+#support-frame{width:100%;flex:1;min-height:0;border:0;background:#0b0b12}
+@media(max-width:600px){#support-dialog{width:100vw;height:100dvh;border-radius:0;border:0}}
+
