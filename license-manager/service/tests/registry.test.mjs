@@ -35,6 +35,20 @@ class Store{
  async transaction(fn){const saved=structuredClone(this.rows);try{return await fn(this);}catch(e){this.rows=saved;throw e;}}
  async getAlarm(){return this.alarm;}async setAlarm(t){this.alarm=t;}
 }
+test('complete release switches installers and matching documentation together; mismatched assets preserve the old release',async()=>{
+ const f=await fixture();
+ const artifact={filename:'PianoRecorder-8.38-Windows-Setup.exe',url:'https://example.invalid/releases/8.38/PianoRecorder-8.38-Windows-Setup.exe',bytes:2000,sha256:'a'.repeat(64)};
+ const data={product:'piano-letter-recorder',version:'8.38',notes:'Staff notation and smooth audio',artifacts:{'windows-x64':artifact}};
+ assert.equal((await f.call('/admin/release',data)).status,400);
+ const doc=suffix=>({filename:'Piano-Letter-Recorder-8.38'+suffix,url:'https://example.invalid/releases/8.38/Piano-Letter-Recorder-8.38'+suffix,bytes:2000,sha256:'b'.repeat(64)});
+ data.documentation={help:doc('-Feature-and-Help-Guide.pdf'),'chord-guide':doc('-Chord-Pads-Guide.pdf'),video:doc('-Studio-Walkthrough.mp4')};
+ assert.equal((await f.call('/admin/release',data)).status,200);
+ const before=await f.storage.get('release:stable');assert.deepEqual(before.documentation,data.documentation);
+ assert.deepEqual(before.artifacts,data.artifacts);
+ const bad=structuredClone(data);bad.documentation.video.url=bad.documentation.video.url.replace('/8.38/','/8.36/');
+ assert.equal((await f.call('/admin/release',bad)).status,400);
+ assert.deepEqual(await f.storage.get('release:stable'),before);
+});
 async function fixture(policy={}){
  const storage=new Store(),reg=new LicenseRegistry({storage},{});reg.signed=async payload=>({payload,signature:'test'});
  await storage.put('license:'+kh,{key_hash:kh,license_id:'TEST',status:'active',features:['base'],max_devices:1,expiry:null,public_demo:false,limit_mode:'public_ips',max_public_ips:2,max_activations:2,...policy});
