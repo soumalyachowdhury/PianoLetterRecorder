@@ -20,6 +20,34 @@ export default {async fetch(request,env,ctx){
   const identity=owner?{...owner,role:'owner'}:env.TEAM_LOGIN_ENABLED==='true'?await teamIdentity(request,env):null;
   if(!identity){if(env.TEAM_LOGIN_ENABLED==='true'&&!path.startsWith('/api/'))return secure(Response.redirect(new URL('/login/',url),302));return secure(reply({error:'Sign-in required.'},env.TEAM_LOGIN_ENABLED==='true'?401:403));}
   if(path==='/api/me')return secure(reply({email:identity.email,role:identity.role}));
+  // Support is owner-only, not a team-manager privilege.
+  if(['/support','/support/'].includes(path)){
+    if(identity.role!=='owner')return secure(reply({error:'Only the primary owner may access support.'},403));
+    if(!['GET','HEAD'].includes(request.method))return secure(reply({error:'GET required'},405));
+    if(!env.ADMIN_TOKEN||!env.LICENSE_SERVICE)return secure(reply({error:'Private support unavailable'},503));
+    const upstream=await env.LICENSE_SERVICE.fetch(new Request('https://license.internal/admin/support-page',{headers:{Authorization:'Bearer '+env.ADMIN_TOKEN}}));
+    if(!upstream.ok)return secure(reply({error:'Private support unavailable'},503));
+    const h=new Headers(upstream.headers);
+    // Preserve the original script hash and restrictions; only permit the two trusted parent origins.
+    const csp=h.get('Content-Security-Policy');
+    if(!csp||!csp.includes("frame-ancestors 'none'"))return secure(reply({error:'Support page security configuration unavailable'},503));
+    h.set('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self' https://sound.melodiverse.cc"));
+    h.set('Cache-Control','no-store, private');h.set('X-Robots-Tag','noindex, nofollow, noarchive');h.set('Referrer-Policy','no-referrer');
+    const body=(await upstream.text()).replace('<a href="/">Downloads</a>','');
+    return new Response(request.method==='HEAD'?null:body,{headers:h});
+  }
+  if(['/support/reports','/support/report-image','/support/reply','/api/v1/support-report'].includes(path)){
+    if(identity.role!=='owner')return secure(reply({error:'Only the primary owner may access support.'},403));
+    if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return secure(reply({error:'Same-origin support request required'},403));
+    if(!env.LICENSE_SERVICE)return secure(reply({error:'Private support unavailable'},503));
+    if(Number(request.headers.get('Content-Length'))>1500000)return secure(reply({error:'Report too large'},413));
+    const raw=await request.text();if(new TextEncoder().encode(raw).length>1500000)return secure(reply({error:'Report too large'},413));
+    const h=new Headers({'Content-Type':'application/json'});
+    // Keep the separate existing support access code for inbox operations.
+    if(path!=='/api/v1/support-report'){const auth=request.headers.get('Authorization');if(!auth?.startsWith('Bearer '))return secure(reply({error:'Support access code required'},401));h.set('Authorization',auth);}
+    const response=await env.LICENSE_SERVICE.fetch(new Request('https://license.internal'+path,{method:'POST',headers:h,body:raw}));
+    return secure(response);
+  }
   if(path.startsWith('/api/')){
    if(request.method!=='POST')return secure(reply({error:'POST required'},405));
    if(request.headers.get('Origin')!==url.origin||request.headers.get('X-PN-Request')!=='owner-ui'||!request.headers.get('Content-Type')?.startsWith('application/json'))return secure(reply({error:'Same-origin owner request required'},403));
@@ -37,4 +65,5 @@ export default {async fetch(request,env,ctx){
   return secure(await env.ASSETS.fetch(request));
  }catch{return secure(reply({error:'Private manager temporarily unavailable. No changes were confirmed.'},503));}
 }};
+
 
