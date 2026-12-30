@@ -1,3 +1,5 @@
+import {supportReports} from './support-reports.js';
+import {supportPage} from './support-page.js';
 import {checkApple,publicBeta,privateStatus,readPublicBeta,STATE_KEY} from './testflight-watch.js';
 import {appFreeHttp,appFreeRoute} from './app-free-purchase.js';
 import {appHttp,appRoute} from './app-purchase.js';
@@ -24,6 +26,8 @@ class Denied extends Error{}
 
 export default {
  async scheduled(event,env){
+  const support=env.LICENSES.get(env.LICENSES.idFromName('support-v1'));
+  await support.fetch('https://registry/internal/support/cleanup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:{}})});
   const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
   const r=await stub.fetch('https://registry/internal/testflight/check',{method:'POST'});
   if(!r.ok)throw new Error('Scheduled TestFlight check failed');
@@ -78,6 +82,17 @@ export default {
     return sandbox.fetch('https://registry'+(sandboxOwner?path:'/internal/sandbox-webhook'),{method:'POST',body:JSON.stringify({data}),headers:{'Content-Type':'application/json'}});
   }
 
+  if((path==='/support'||path==='/support/')&&request.method==='GET')return supportPage();
+  if(['/api/v1/support-report','/support/reports','/support/report-image'].includes(path)){
+    if(request.method!=='POST')return reply({error:'POST required'},405);
+    const owner=path!=='/api/v1/support-report';
+    if(owner&&(!env.SUPPORT_VIEW_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.SUPPORT_VIEW_TOKEN)))return reply({error:'Support owner sign-in required'},401);
+    if(Number(request.headers.get('Content-Length'))>1500000)return reply({error:'Report too large'},413);
+    try{const raw=await request.text();if(enc.encode(raw).length>1500000)return reply({error:'Report too large'},413);const data=JSON.parse(raw),bucket=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
+      const stub=env.LICENSES.get(env.LICENSES.idFromName('support-v1'));
+      return await stub.fetch('https://registry/internal/support/'+(owner?(path.endsWith('report-image')?'image':'list'):'submit'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,bucket})});
+    }catch{return reply({error:'Report could not be submitted. Check its fields and screenshot, or try again.'},400);}
+  }
   if(path==='/mobile')return Response.redirect(new URL('/mobile/',request.url),302);
   if((path==='/mobile/'||/^\/mobile\/0\.1\.[0-3]\//.test(path))&&['GET','HEAD'].includes(request.method)){
     const stable=path==='/mobile/',mobileVersion=stable?'0.1.1':path.split('/')[2];const tail=stable?'index.html':path.slice(('/mobile/'+mobileVersion+'/').length)||'index.html';
@@ -219,6 +234,9 @@ export class LicenseRegistry {
       }
       if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
       const path=new URL(request.url).pathname;const {data,bucket,network,catalog,supplied}=await request.json();const now=Math.floor(Date.now()/1000);
+      if(path.startsWith('/internal/support/')){
+       const work=(this.supportQueue||Promise.resolve()).then(()=>supportReports(this.state.storage,this.env,path,data,bucket,now));this.supportQueue=work.catch(()=>{});return await work;
+      }
       if(path.startsWith('/admin/team/')){
        const work=(this.authQueue||Promise.resolve()).then(()=>teamUsers(this.state.storage,this.env,path,data,now));this.authQueue=work.catch(()=>{});const result=await work;return reply(result,result.error?(result.limited?429:403):200);
       }
