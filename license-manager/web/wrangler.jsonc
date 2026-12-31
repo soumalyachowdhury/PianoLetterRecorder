@@ -26,5 +26,11 @@
   },
   "build": {
     "command": "node scripts/stamp-release.mjs"
-  }
+  },
+  "routes": [
+    {
+      "pattern": "sound.melodiverse.cc/my-melodiverse/tools/*",
+      "zone_name": "melodiverse.cc"
+    }
+  ]
 }
