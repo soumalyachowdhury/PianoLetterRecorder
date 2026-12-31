@@ -1,3 +1,5 @@
+import {supportChatHttp, HelpChat} from './support-chat.js';
+export {HelpChat};
 import {screenSharePage} from './support-screen-page.js';
 import {supportReports} from './support-reports.js';
 import {supportPage} from './support-page.js';
@@ -35,6 +37,7 @@ export default {
  },
  async fetch(request,env,ctx){
   const path=new URL(request.url).pathname;
+  const help=await supportChatHttp(request,env);if(help)return help;
   if(['/admin/testflight-status','/admin/testflight-check'].includes(path)){
    if(request.method!=='POST')return reply({error:'POST required'},405);
    if(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.ADMIN_TOKEN))return reply({error:'Owner authentication required'},401);
@@ -369,6 +372,7 @@ export class LicenseRegistry {
     }
   }
 }
+
 
 
 
