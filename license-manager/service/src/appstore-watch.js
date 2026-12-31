@@ -23,7 +23,9 @@ export async function checkStore(storage,env,{fetcher=fetch,sign=appleToken,now=
   state.store_state=v.attributes.appStoreState||v.attributes.appVersionState;
   const buildId=v.relationships?.build?.data?.id;
   const build=data.included?.find(b=>b.type==='builds'&&b.id===buildId);
-  state.build_id=buildId||null;state.build_valid=!!build&&!build.attributes.expired&&build.attributes.processingState==='VALID';
+  state.build_id=buildId||null;state.build_valid=!!build&&build.attributes.processingState==='VALID';
+  // TestFlight expiry does not expire an App Store release.
+  state.beta_expired=!!build?.attributes?.expired;
   if(state.build_valid&&liveStates.has(state.store_state)){
    const lookup=await fetcher('https://itunes.apple.com/lookup?id='+encodeURIComponent(env.ASC_APP_ID)+'&country=us',{signal:AbortSignal.timeout(15000)});
    if(!lookup.ok)throw Error('Public App Store availability check unavailable');

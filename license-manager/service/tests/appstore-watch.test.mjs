@@ -24,3 +24,9 @@ test('cached public link expires and clock rollback hides it',()=>{
  const state={published:true,app_id:env.ASC_APP_ID,version:'1.0',store_state:'READY_FOR_DISTRIBUTION',lookup_confirmed:true,build_valid:true,last_checked:now};
  assert.ok(publicStore(state,now));assert.equal(publicStore(state,now+43201),null);assert.equal(publicStore(state,now-301),null);
 });
+
+test('a live App Store release survives its separate TestFlight expiry',async()=>{
+ const s=setup(),fetcher=s.options.fetcher;
+ await checkStore(s.storage,env,{...s.options,fetcher:async(...args)=>{const response=await fetcher(...args);const body=await response.json();if(body.included)body.included[0].attributes.expired=true;return Response.json(body);}});
+ assert.equal(s.saved().published,true);assert.equal(s.saved().beta_expired,true);
+});
