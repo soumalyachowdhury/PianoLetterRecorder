@@ -108,3 +108,7 @@
   }
 })();
 
+
+/* Public support: show launcher only when configured backend responds. */
+(()=>{if(window.top!==window||location.pathname.startsWith('/my-melodiverse'))return; const api='https://piano-license-service.piano-lessons-84b215718d.workers.dev/api/v1/help-chat/health';fetch(api,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j?.ready)return;const script=document.createElement('script');script.src='/assets/help-widget.js';script.defer=true;document.head.append(script)}).catch(()=>{});})();
+
