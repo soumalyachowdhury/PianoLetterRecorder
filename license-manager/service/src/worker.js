@@ -1,4 +1,4 @@
-import {VST_PRODUCTS,vstProduct,draftFeed,vstEntitlements} from './vst-catalog.js';
+import {VST_PRODUCTS,vstProduct,draftFeed,vstEntitlements,vstLeaseFields} from './vst-catalog.js';
 import {syncApplePrices,APPLE_PRICES_KEY} from './apple-pricing.js';
 import {checkStore,publicStore,storeStatus,readPublicStore,STORE_KEY} from './appstore-watch.js';
 import {supportChatHttp, HelpChat} from './support-chat.js';
@@ -398,7 +398,7 @@ export class LicenseRegistry {
           if(!seat||!await equal(seat.secret_hash,secretHash))throw new Denied('Activation is not valid. Activate the license again.');
           await tx.put(seatKey,{...seat,last_seen:now,version:/^\d+(?:\.\d+){1,3}$/.test(data.app_version||'')?data.app_version:seat.version||'unknown'});
         }
-        return {payload:{product:data._appSandbox?'piano-letter-recorder-sandbox':'piano-letter-recorder',license_id:record.license_id,installation:install,features:record.features,issued_at:now,valid_until:Math.min(now+604800,record.expiry??now+604800)}};
+        return {payload:{product:data._appSandbox?'piano-letter-recorder-sandbox':'piano-letter-recorder',license_id:record.license_id,installation:install,features:record.features,issued_at:now,valid_until:Math.min(now+604800,record.expiry??now+604800),...await vstLeaseFields(tx,kh,data.include_vst_products)}};
       });
       if(result.usage)return reply(result.usage);
       if(result.deactivated)return reply(result);

@@ -1,13 +1,22 @@
-// Draft catalog only. Confirm native products.json IDs before publishing a release.
+// Draft catalog only. Canonical IDs confirmed by native project on 2026-12-31.
 import {recordVstEntitlementChange,PurchaseConflict} from './purchase-ledger.js';
 export const VST_PRODUCTS=[
  {id:'melodiverse-instruments',name:'Melodiverse Instruments',description:'Multi-tone MIDI instrument with sustain, expression and tone shaping.'},
  {id:'melodiverse-vocal-space',name:'Melodiverse Vocal Space',description:'Voice and audio presets with EQ, compression, reverb and delay.'},
- {id:'melodiverse-capture-transcribe',name:'Melodiverse Capture & Transcribe',description:'Capture authorized local audio, save WAV or MP3, and prepare transcription.'},
+ {id:'melodiverse-transcribe',name:'Melodiverse Capture & Transcribe',description:'Capture authorized local audio, save WAV or MP3, and prepare transcription.'},
  {id:'melodiverse-audio-to-midi',name:'Melodiverse Audio to MIDI',description:'Convert authorized audio to editable MIDI timing, duration and velocity.'}
-].map(p=>({...p,status:'draft',price:null,checkout_enabled:false,download_enabled:false,id_provisional:true}));
+].map(p=>({...p,status:'draft',price:null,checkout_enabled:false,download_enabled:false}));
 export const vstProduct=id=>VST_PRODUCTS.find(p=>p.id===id);
-export function draftFeed(id){return {schema_version:1,product_id:id,channel:'stable',available:false,version:null,artifacts:{},reason:'release_not_ready',id_provisional:true};}
+export function draftFeed(id){return {schema_version:1,product_id:id,channel:'stable',available:false,version:null,artifacts:{},reason:'release_not_ready'};}
+// The standard legacy response is byte-shape compatible: no extra properties
+// unless an explicitly VST-aware client requests them. A draft grant is NOT an
+// activation authorization; the release-eligible list is deliberately empty.
+export async function vstLeaseFields(tx,kh,include){
+ if(include!==true)return {};
+ const record=await tx.get('vst-entitlements:'+kh);
+ const allowed=VST_PRODUCTS.map(p=>p.id).filter(id=>Array.isArray(record?.enabled)&&record.enabled.includes(id));
+ return {vst_products:allowed,vst_available_products:[]};
+}
 export async function vstEntitlements(storage,path,data,now){
  const kh=data.key_hash;
  if(typeof kh!=='string'||!/^[a-f0-9]{64}$/.test(kh))throw new TypeError('Select a saved license.');
