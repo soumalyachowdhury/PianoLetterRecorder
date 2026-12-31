@@ -7,7 +7,7 @@
   const portalPrefix='/my-melodiverse/tools/';
   const portalTool = url => url.origin===SITE && (url.pathname===portalPrefix || url.pathname===portalPrefix+'support/');
   const primaryPages = new Set(['/', '/products/', '/my-melodiverse/']);
-  const pages = new Set(['/', '/products/', '/products/demo/', '/products/purchase/']);
+  const pages = new Set(['/', '/products/', '/products/demo/', '/products/purchase/', '/products/vsts.html', '/products/vsts']);
   const servicePages = new Set(['/', '/privacy', '/download/ios', '/mobile/']);
   const files = /^\/(?:download\/(?:windows|mac|android|help|chord-guide)|downloads\/releases\/[^?#]+)$/;
   const cleanPath = p => p.replace(/\/index\.html$/, '/') || '/';
@@ -25,7 +25,7 @@
   }
   const labels = {
     '/': 'Melodiverse', '/products/':'Products', '/products/demo/':'Product demos',
-    '/products/purchase/':'Configure license', '/privacy':'License privacy',
+    '/products/purchase/':'Configure license', '/products/vsts.html':'Melodiverse VST suite', '/products/vsts':'Melodiverse VST suite', '/privacy':'License privacy',
     '/support':'Support & testing', '/support/':'Support & testing', '/download/ios':'iPhone & iPad testing', '/mobile/':'Mobile browser preview'
   };
   const adminLabels = { '#support':'Support', '#apps':'Apps', '#transactions':'Transactions', '#pricing':'Pricing', '#sandbox':'Payment testing', '#financials':'Accountant · P&L', '#users':'Admin users' };
@@ -136,4 +136,5 @@
 
 /* Public support: show launcher only when configured backend responds. */
 (()=>{if(window.top!==window||location.pathname.startsWith('/my-melodiverse'))return; const api='https://piano-license-service.piano-lessons-84b215718d.workers.dev/api/v1/help-chat/health';fetch(api,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j?.ready)return;const script=document.createElement('script');script.src='/assets/help-widget.js';script.defer=true;document.head.append(script)}).catch(()=>{});})();
+
 
