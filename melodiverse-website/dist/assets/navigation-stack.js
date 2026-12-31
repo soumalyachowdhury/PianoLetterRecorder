@@ -9,7 +9,10 @@
   const files = /^\/(?:download\/(?:windows|mac|android|help|chord-guide)|downloads\/releases\/[^?#]+)$/;
   const cleanPath = p => p.replace(/\/index\.html$/, '/') || '/';
   function route(url) {
-    if (url.origin === ADMIN && ['/support','/support/'].includes(url.pathname)) return 'page';
+    if (url.origin === ADMIN && location.pathname.startsWith('/my-melodiverse') && (
+      (['/support','/support/'].includes(url.pathname) && ['', '#support', '#apps'].includes(url.hash)) ||
+      (url.pathname === '/' && ['', '#transactions', '#pricing', '#sandbox'].includes(url.hash))
+    )) return 'page';
     if (url.origin === SITE && pages.has(cleanPath(url.pathname))) return 'page';
     if (url.origin === SERVICE && servicePages.has(url.pathname)) return 'page';
     if (url.origin === SERVICE && files.test(url.pathname)) return 'download';
@@ -20,7 +23,8 @@
     '/products/purchase/':'Configure license', '/privacy':'License privacy',
     '/support':'Support & testing', '/support/':'Support & testing', '/download/ios':'iPhone & iPad testing', '/mobile/':'Mobile browser preview'
   };
-  const label = url => url.origin === SERVICE && url.pathname === '/' ? 'Official downloads' : labels[cleanPath(url.pathname)] || 'Melodiverse';
+  const adminLabels = { '#support':'Support', '#apps':'Apps', '#transactions':'Transactions', '#pricing':'Pricing', '#sandbox':'Payment testing' };
+  const label = url => url.origin === ADMIN ? (adminLabels[url.hash] || (url.pathname.startsWith('/support') ? 'Support' : 'License management')) : url.origin === SERVICE && url.pathname === '/' ? 'Official downloads' : labels[cleanPath(url.pathname)] || 'Melodiverse';
   let host;
   try { if (window.top !== window && window.top.location.origin === SITE) host = window.top.MelodiverseNavigation; } catch {}
   function directDownload(url) {
@@ -68,7 +72,7 @@
       const button=document.createElement('button');button.className='mv-layer-button';button.type='button';button.textContent='×  Close';button.setAttribute('aria-label','Close '+label(url));
       const frame=document.createElement('iframe');frame.title=label(url);frame.src=url.href;frame.allow='fullscreen';
       bar.append(heading,note,button);
-      if(url.origin===ADMIN){const login=document.createElement('a');login.className='mv-layer-button';login.href=ADMIN+'/';login.target='_blank';login.rel='noopener noreferrer';login.textContent='Sign in if needed';bar.insertBefore(login,button);}
+      if(url.origin===ADMIN){const login=document.createElement('a');login.className='mv-layer-button';login.href=url.href;login.target='_blank';login.rel='noopener noreferrer';login.textContent='Sign in if needed';bar.insertBefore(login,button);}
       // TestFlight is an external Apple service that can deliberately refuse framing.
       if(url.origin===SERVICE && url.pathname==='/download/ios'){
         const external=document.createElement('a');external.className='mv-layer-button';external.href=url.href;external.target='_blank';external.rel='noopener noreferrer';external.textContent='Open TestFlight externally';bar.insertBefore(external,button);
