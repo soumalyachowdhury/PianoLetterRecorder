@@ -1,1 +1,1 @@
-export const ADMIN_RELEASE="development";
+export const ADMIN_RELEASE="561d1cf6e5e095d65c34d297860cf223b9e84eb1";

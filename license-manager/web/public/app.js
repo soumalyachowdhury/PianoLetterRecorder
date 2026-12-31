@@ -157,7 +157,7 @@ $('#free-test-verify').addEventListener('click',()=>freeTestAction('verify'));
 $('#free-test-upgrade').addEventListener('click',()=>freeTestAction('upgrade'));
 
 const supportDialog=$('#support-dialog'),supportFrame=$('#support-frame');
-$('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src='/support/';supportDialog.showModal();$('#support-close').focus();});
+$('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src='/support/#support';supportDialog.showModal();$('#support-close').focus();});
 $('#support-close').addEventListener('click',()=>supportDialog.close());
 supportDialog.addEventListener('close',()=>{supportFrame.removeAttribute('src');$('#support-open').focus({preventScroll:true});});
 
