@@ -15,7 +15,7 @@ export async function syncApplePrices(storage,env,data,{fetcher=fetch,sign=apple
  async function api(path,body){
   if(!/^\/v[12]\//.test(path))throw Error('Invalid Apple resource');
   const r=await fetcher('https://api.appstoreconnect.apple.com'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
-  if(!r.ok){const e=Error('Apple rejected the request ('+r.status+'). Check agreements, product metadata and permissions in App Store Connect.');e.status=r.status;throw e;}
+  if(!r.ok){let detail='Check agreements, metadata and permissions in App Store Connect.';try{const body=await r.json();detail=(body.errors||[]).map(e=>e.detail||e.title||e.code).join(' ').slice(0,360)||detail;}catch{}const e=Error('Apple ('+r.status+'): '+detail);e.status=r.status;throw e;}
   const text=await r.text();return text?JSON.parse(text):{};
  }
  const app=encodeURIComponent(env.ASC_APP_ID);
@@ -37,13 +37,13 @@ export async function syncApplePrices(storage,env,data,{fetcher=fetch,sign=apple
      product=products.find(p=>p.attributes.productId===productId);
      if(!product){product=(await api('/v2/inAppPurchases',payload('inAppPurchases',{name:name+' - Lifetime',productId,inAppPurchaseType:'NON_CONSUMABLE'}, {app:rel('apps',env.ASC_APP_ID)}))).data;products.push(product);}
      const localized=(await api('/v2/inAppPurchases/'+product.id+'/inAppPurchaseLocalizations')).data||[];
-     if(!localized.some(l=>l.attributes.locale==='en-US'))await api('/v1/inAppPurchaseLocalizations',payload('inAppPurchaseLocalizations',{name:(feature==='base'?'Basic Studio':'MIDI Comparison')+' Lifetime',locale:'en-US',description:feature==='base'?'Lifetime access to recording, projects and exports.':'Compare the two local MIDI parts. Basic Studio required.'},{inAppPurchaseV2:rel('inAppPurchases',product.id)}));
+     if(!localized.some(l=>l.attributes.locale==='en-US'))await api('/v1/inAppPurchaseLocalizations',payload('inAppPurchaseLocalizations',{name:(feature==='base'?'Basic Studio':'MIDI Comparison')+' Lifetime',locale:'en-US',description:feature==='base'?'Lifetime access to recording, projects and exports.':'Local MIDI comparison. Basic Studio required.'},{inAppPurchaseV2:rel('inAppPurchases',product.id)}));
     }else{
      if(!group){group=(await api('/v1/subscriptionGroups',payload('subscriptionGroups',{referenceName:'Piano '+feature},{app:rel('apps',env.ASC_APP_ID)}))).data;groups.push(group);await api('/v1/subscriptionGroupLocalizations',payload('subscriptionGroupLocalizations',{name,locale:'en-US'},{subscriptionGroup:rel('subscriptionGroups',group.id)}));}
      product=subscriptions.find(p=>p.attributes.productId===productId);
      if(!product){product=(await api('/v1/subscriptions',payload('subscriptions',{name:name+' - '+term,productId,subscriptionPeriod:term==='monthly'?'ONE_MONTH':'ONE_YEAR',groupLevel:1},{group:rel('subscriptionGroups',group.id)}))).data;subscriptions.push(product);}
      const localized=(await api('/v1/subscriptions/'+product.id+'/subscriptionLocalizations')).data||[];
-     if(!localized.some(l=>l.attributes.locale==='en-US'))await api('/v1/subscriptionLocalizations',payload('subscriptionLocalizations',{name:(feature==='base'?'Basic Studio':'MIDI Comparison')+' '+(term==='monthly'?'Monthly':'Yearly'),locale:'en-US',description:feature==='base'?'Recording, rhythm, voice, projects and worksheet exports.':'Compare two local MIDI parts. Basic Studio required.'},{subscription:rel('subscriptions',product.id)}));
+     if(!localized.some(l=>l.attributes.locale==='en-US'))await api('/v1/subscriptionLocalizations',payload('subscriptionLocalizations',{name:(feature==='base'?'Basic Studio':'MIDI Comparison')+' '+(term==='monthly'?'Monthly':'Yearly'),locale:'en-US',description:feature==='base'?'MIDI recording, rhythm, voice and worksheet exports.':'Compare two local MIDI parts. Basic Studio required.'},{subscription:rel('subscriptions',product.id)}));
     }
     const points=(await api((term==='lifetime'?'/v2/inAppPurchases/':'/v1/subscriptions/')+product.id+'/pricePoints?filter[territory]=USA&limit=8000')).data||[];
     const point=points.find(p=>cents(p.attributes.customerPrice)===amount);
