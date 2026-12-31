@@ -22,9 +22,9 @@ for(const [name,label]of Object.entries(FEATURES)){const l=document.createElemen
 function setBusy(value){busy=value;mainCleanup.setBusy(value);for(const e of document.querySelectorAll('#editor input,#editor select,#editor textarea,#editor button,input[name=operation],#refresh,#license-search'))e.disabled=value;if(!value)mode();}
 function mode(){const ip=field('limit_mode').value==='public_ips';$('#ip-cap').hidden=!ip;$('#installation-cap').hidden=ip;field('max_public_ips').disabled=!ip||busy;field('max_devices').disabled=ip||busy;}
 function merged(r){const p=policies.find(p=>r._key_hash?p.key_hash===r._key_hash:p.license_id===r.license_id);if(!p)return r;return {...r,status:p.status,expires_utc:p.expiry?new Date(p.expiry*1000).toISOString():'',max_devices:p.max_devices,limit_mode:p.limit_mode||'installations',max_public_ips:p.max_public_ips||2,max_activations:p.max_activations||0,...Object.fromEntries(Object.keys(FEATURES).map(f=>[f,p.features.includes(f)]))};}
-function showRow(row){selected=structuredClone(row);operation='update';$('input[name=operation][value=update]').checked=true;fill(merged(row));$('#edit-title').textContent='Editing '+row.license_id;$('#save').textContent='Update existing license';list();}
+function showRow(row){selected=structuredClone(row);operation='update';$('input[name=operation][value=update]').checked=true;fill(merged(row));$('#edit-title').textContent='Editing '+row.license_id;$('#save').textContent='Update existing license';list();loadVstPermissions();}
 function fill(row){for(const name of ['license_id','license_key','customer','status','max_devices','max_public_ips','max_activations','notes','email','amount_paid_minor','currency','paid_at','transaction_id','payment_provider','license_kind'])field(name).value=row[name]??'';field('expires_utc').value=row.expires_utc?new Date(row.expires_utc).toISOString().slice(0,19):'';field('license_kind').value=row.license_kind||'individual';field('paid_at').value=row.paid_at?new Date(row.paid_at).toISOString().slice(0,19):'';field('limit_mode').value=row.limit_mode||'public_ips';for(const f of Object.keys(FEATURES))field(f).checked=row[f]===true||['true','1','yes'].includes(String(row[f]).toLowerCase());mode();}
-function newRow(){const bytes=crypto.getRandomValues(new Uint8Array(16)),key='PN-'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();selected=null;operation='create';fill({license_id:'PN-'+key.slice(3,11),license_key:key,status:'active',limit_mode:'public_ips',max_devices:2,max_public_ips:2,max_activations:0,base:true});$('#edit-title').textContent='Create a new license';$('#save').textContent='Create and publish license';list();}
+function newRow(){const bytes=crypto.getRandomValues(new Uint8Array(16)),key='PN-'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();selected=null;operation='create';fill({license_id:'PN-'+key.slice(3,11),license_key:key,status:'active',limit_mode:'public_ips',max_devices:2,max_public_ips:2,max_activations:0,base:true});$('#edit-title').textContent='Create a new license';$('#save').textContent='Create and publish license';list();loadVstPermissions();}
 function list(){const host=$('#license-list');host.replaceChildren();const visible=[];const query=$('#license-search').value.toLowerCase().trim();for(const r of register){if(![r.license_id,r.license_key,r.customer,r.email,r.transaction_id].some(v=>String(v||'').toLowerCase().includes(query)))continue;const b=text('button',r.license_id);b.className='license-item'+(r.license_key===selected?.license_key?' selected':'');b.type='button';const p=merged(r);b.append(text('small',(r.customer||'No customer label')+' · '+p.status),text('small',`${p.limit_mode==='public_ips'?'Public IPs':'Legacy installations'}: ${p.limit_mode==='public_ips'?p.max_public_ips:p.max_devices} · Lifetime: ${p.max_activations||'unlimited'}`));b.disabled=busy;b.addEventListener('click',()=>showRow(r));const row=document.createElement('div');row.className='license-select-row';row.append(mainCleanup.checkbox(r),b);host.append(row);visible.push(r);}mainCleanup.render(visible,register);if(!host.children.length)host.append(text('p','No matching saved licenses.'));}
 async function load(){if(busy)return;setBusy(true);status('Loading cloud register and current policies…');try{policies=(await api('licenses')).licenses;const rows=[];let after;do{const page=await api('register',after?{after}:{});rows.push(...page.rows);after=page.next;}while(after);register=rows;const previous=selected?.license_key;if(register.length)showRow(register.find(r=>r.license_key===previous)||register[0]);else{$('input[name=operation][value=create]').checked=true;newRow();}status(`${register.length} private register licenses loaded. Select a row to upgrade its existing key.`);}catch(e){status(e.message);}finally{setBusy(false);list();}}
 $('#editor').addEventListener('change',mode);$('#license-search').addEventListener('input',list);$('#refresh').addEventListener('click',load);
@@ -113,6 +113,41 @@ async function loadTransactions(reset=true,force=false){
 $('#transaction-refresh').addEventListener('click',()=>loadTransactions(true));$('#transaction-more').addEventListener('click',()=>loadTransactions(false));
 $('#transaction-search').addEventListener('input',()=>{clearTimeout(transactionTimer);transactionTimer=setTimeout(()=>loadTransactions(true),300);});
 
+// Separate optimistic-revision VST editor. It never submits Piano features or payments.
+let vstLoadId=0,vstState=null;
+const vstPanel=$('#vst-entitlements'),vstOptions=$('#vst-options'),vstSave=$('#vst-save'),vstStatus=$('#vst-status');
+async function loadVstPermissions(){
+ const generation=++vstLoadId,kh=selected?._key_hash;vstState=null;vstOptions.replaceChildren();vstSave.disabled=true;
+ vstPanel.hidden=currentRole!=='owner'||!kh;
+ if(vstPanel.hidden)return;
+ vstStatus.textContent='Loading VST permissions…';
+ try{
+  const state=await api('vst-entitlements',{key_hash:kh});
+  if(generation!==vstLoadId)return;
+  vstState=state;
+  for(const p of state.catalog){
+   const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=p.id;input.checked=state.enabled.includes(p.id);
+   label.append(input,document.createTextNode(' '+p.name+' · Draft'));vstOptions.append(label);
+  }
+  vstStatus.textContent='Prices unset. Access is provisioned only to the products you select.';vstSave.disabled=false;
+ }catch(e){if(generation===vstLoadId)vstStatus.textContent=e.message;}
+}
+$('#vst-reload').addEventListener('click',loadVstPermissions);
+vstSave.addEventListener('click',async()=>{
+ const kh=selected?._key_hash,generation=vstLoadId;if(!kh||!vstState||currentRole!=='owner')return;
+ const enabled=[...vstOptions.querySelectorAll('input:checked')].map(i=>i.value);
+ const removed=vstState.enabled.filter(id=>!enabled.includes(id));
+ if(removed.length&&!confirm('Remove the selected VST permissions from this license? Piano Recorder features will not change.'))return;
+ vstSave.disabled=true;for(const i of vstOptions.querySelectorAll('input'))i.disabled=true;
+ try{
+  const state=await api('vst-entitlements-save',{key_hash:kh,expected_revision:vstState.revision,enabled});
+  transactionLoaded=false;
+  if(generation!==vstLoadId)return;
+  vstState=state;vstStatus.textContent=state.changed?'VST permissions saved and recorded in history. No payment or download enabled.':'No changes.';
+ }catch(e){if(generation===vstLoadId)vstStatus.textContent=e.message;}
+ finally{if(generation===vstLoadId){vstSave.disabled=false;for(const i of vstOptions.querySelectorAll('input'))i.disabled=false;}}
+});
+
 try{const r=await fetch(portalBase+'/api/me',{credentials:'same-origin'});if(!r.ok)throw Error('Owner sign-in required. Reload to sign in.');const me=await r.json();currentRole=me.role||'owner';dashboard.setRole(currentRole);$('#support-open').hidden=currentRole!=='owner';if(currentRole!=='owner')for(const name of ['users','sandbox']){const n=tabNames.indexOf(name);if(n>=0)tabNames.splice(n,1);}$('#identity').textContent=me.email+' · '+(currentRole==='owner'?'Primary owner':'Manager');await load();}catch(e){status(e.message);$('#save').disabled=true;}
 
 
@@ -170,4 +205,6 @@ const supportDialog=$('#support-dialog'),supportFrame=$('#support-frame');
 $('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src=portalBase+'/support/#support';supportDialog.showModal();$('#support-close').focus();});
 $('#support-close').addEventListener('click',()=>supportDialog.close());
 supportDialog.addEventListener('close',()=>{supportFrame.removeAttribute('src');$('#support-open').focus({preventScroll:true});});
+
+
 
