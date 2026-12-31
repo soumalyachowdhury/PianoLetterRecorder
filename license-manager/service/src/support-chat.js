@@ -8,7 +8,7 @@ Official product demonstrations: https://sound.melodiverse.cc/products/demo/
 Product downloads for Windows and Mac; Android early preview and iPhone/iPad TestFlight preview may have availability restrictions. Mobile has fewer features than desktop. For current installers or availability see Products; never promise a release version or activation. macOS app may need explicit approval; save work and close the app before updating. Mobile browser preview is not the full desktop studio.
 License: choose features and billing options on https://sound.melodiverse.cc/products/purchase/ . For an existing license, use the app's Activate/upgrade license option; never share keys with chat. Current prices and availability are shown on the purchase page, not guessed. No payment is processed for a zero-priced order when available. New free license requires email verification; upgrades use an existing license. Never ask for banking details, login credentials or verification codes.
 VST plugins, virtual instruments, synthesis, audio effects: coming soon. No promised release date.
-Troubleshooting: ask device OS, app version and error text without passwords, license keys or private data. Try re-opening the app and checking official installation instructions; save work first. If uncertain, Report issue with reply email; owner will receive report and may respond. No guarantee of response time. Contact button dials temporary support number +1 201 658 8703 on compatible devices. Support owner is Soumalya Chowdhury. My Melodiverse is private administration, not customer support.`;
+Troubleshooting: ask device OS, app version and error text without passwords, license keys or private data. Try re-opening the app and checking official installation instructions; save work first. If uncertain, Report issue with reply email; owner will receive report and may respond. No guarantee of response time. A dedicated business telephone number is being set up. Do not provide or guess a phone number. Use Message or Report issue to contact support until the business number is published. Support owner is Soumalya Chowdhury. My Melodiverse is private administration, not customer support.`;
 const json=(v,status=200,headers={})=>Response.json(v,{status,headers:{'Cache-Control':'no-store',...headers}});
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
 const clean=(v,n)=>typeof v==='string'?v.replace(/\r/g,'').trim().slice(0,n):'';
@@ -48,7 +48,7 @@ export async function supportChatHttp(request,env){
     const bucket=await hash(request.headers.get('CF-Connecting-IP')||'unknown');
     const guard=env.HELP_CHAT.get(env.HELP_CHAT.idFromName('quota-v1'));
     const permit=await guard.fetch('https://help.internal/quota',{method:'POST',body:JSON.stringify({bucket,event:d.event,session:d.session})});
-    if(!permit.ok)return out({error:'Support has reached its request limit. Please try again later or use Call.'},429);
+    if(!permit.ok)return out({error:'Support has reached its request limit. Please try again later.'},429);
     const stub=env.HELP_CHAT.get(env.HELP_CHAT.idFromName('chat:'+d.session));
     const result=await stub.fetch('https://help.internal/append',{method:'POST',body:JSON.stringify(payload)});
     return new Response(result.body,{status:result.status,headers:{...headers,'Content-Type':'application/json','Cache-Control':'no-store'}});
@@ -94,4 +94,5 @@ export class HelpChat {
     await s.put('conversation',c);
   }
 }
+
 
