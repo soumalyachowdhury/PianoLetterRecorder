@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {VST_PRODUCTS, draftFeed, vstEntitlements} from '../src/vst-catalog.js';
+import {VST_PRODUCTS, draftFeed, vstEntitlements, vstLeaseFields} from '../src/vst-catalog.js';
 const kh='a'.repeat(64);
 function fixture(){
  const map=new Map([['license:'+kh,{status:'active',features:['base','lyrics'],license_id:'PN-TEST'}],['owner-register:'+kh,{revision:7,row:{license_id:'PN-TEST',customer:'Fake test',base:true,lyrics:true,amount_paid_minor:100,transaction_id:'existing-payment'}}],['purchase:existing-payment',{amount_paid_minor:100}]]);
@@ -28,4 +28,15 @@ test('existing key starts with no VSTs; only requested grant changes; existing f
  assert.equal(events.length,1);assert.deepEqual(events[0].vst_products,ids);assert.equal(events[0].amount_paid_minor,null);assert.equal(events[0].transaction_id,'');assert.deepEqual(events[0].features,['base','lyrics']);
  await save([ids[0]],1);assert.equal([...map.keys()].filter(k=>k.startsWith('purchase-log:')).length,2);
  await storage.put('license-deleted:'+kh,true);await assert.rejects(read(),/existing/);
+});
+
+test('legacy lease gets no additional fields; opted-in VST lease has canonical allowlist and no release access',async()=>{
+ const {storage}=fixture();
+ await storage.put('vst-entitlements:'+kh,{revision:1,enabled:['melodiverse-transcribe','not-a-vst','base']});
+ assert.deepEqual(await vstLeaseFields(storage,kh,undefined),{});
+ assert.deepEqual(await vstLeaseFields(storage,kh,false),{});
+ const fields=await vstLeaseFields(storage,kh,true);
+ assert.deepEqual(fields,{vst_products:['melodiverse-transcribe'],vst_available_products:[]});
+ assert.equal('features' in fields,false);
+ assert.equal(VST_PRODUCTS[2].id,'melodiverse-transcribe');
 });
