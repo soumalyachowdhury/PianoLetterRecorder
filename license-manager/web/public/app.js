@@ -48,7 +48,7 @@ function switchSection(name){
  for(const id of tabNames){const active=id===name,tab=$('#'+id+'-tab');tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;$('#'+id+'-panel').hidden=!active;}
  $('#status').hidden=name!=='licenses';
  if(name==='transactions'&&!transactionLoaded)loadTransactions(true);
- if(name==='pricing'&&!pricingCatalog)loadPricing();
+ if(name==='pricing'){if(!pricingCatalog)loadPricing();if(currentRole==='owner'&&!vstPricing)loadVstPricing();}
  if(name==='sandbox'&&!sandboxState)loadSandbox();
  if(name==='financials')dashboard.loadFinancials();if(name==='users')dashboard.loadUsers();
 }
@@ -71,6 +71,29 @@ async function loadPricing(){
  try{pricingCatalog=await api('pricing');renderPricing();$('#pricing-status').textContent='Loaded. Enter prices and publish when ready.';$('#pricing-save').disabled=false;}catch(e){$('#pricing-status').textContent=e.message;}finally{pricingBusy=false;}
 }
 $('#pricing-refresh').addEventListener('click',loadPricing);
+
+let vstPricing=null,vstPriceBusy=false;
+const VST_LABELS={'melodiverse-instruments':'Melodiverse Instruments','melodiverse-vocal-space':'Melodiverse Vocal Space','melodiverse-transcribe':'Melodiverse Capture & Transcribe','melodiverse-audio-to-midi':'Melodiverse Audio to MIDI'};
+function renderVstPricing(){
+ const body=$('#vst-pricing-body');body.replaceChildren();
+ for(const [id,label] of Object.entries(VST_LABELS)){
+  const row=document.createElement('tr');row.append(text('th',label));
+  for(const term of terms){const td=document.createElement('td'),input=document.createElement('input');input.type='number';input.min='0.01';input.max='100000';input.step='0.01';input.name=id+'-'+term;input.setAttribute('aria-label',label+' '+term+' USD');const value=vstPricing.prices[id][term];input.value=value===null?'':(value/100).toFixed(2);input.placeholder='Unset';td.append(input);row.append(td);}body.append(row);
+ }
+}
+async function loadVstPricing(){
+ if(currentRole!=='owner'||vstPriceBusy)return;
+ $('#vst-pricing-form').hidden=false;vstPriceBusy=true;$('#vst-pricing-save').disabled=true;$('#vst-pricing-status').textContent='Loading VST prices…';
+ try{vstPricing=await api('vst-pricing');renderVstPricing();$('#vst-pricing-status').textContent='All blank prices are unset. No VST checkout is enabled.';$('#vst-pricing-save').disabled=false;}catch(e){$('#vst-pricing-status').textContent=e.message;}finally{vstPriceBusy=false;}
+}
+$('#vst-pricing-refresh').addEventListener('click',loadVstPricing);
+$('#vst-pricing-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(vstPriceBusy||!vstPricing||currentRole!=='owner')return;
+ const prices={};for(const id of Object.keys(VST_LABELS)){prices[id]={};for(const term of terms){const v=e.currentTarget.elements.namedItem(id+'-'+term).value;prices[id][term]=v===''?null:Math.round(Number(v)*100);}}
+ vstPriceBusy=true;$('#vst-pricing-save').disabled=true;
+ try{vstPricing=await api('vst-pricing-save',{currency:'USD',revision:vstPricing.revision,prices});renderVstPricing();$('#vst-pricing-status').textContent='Draft VST prices saved. Purchase and download availability are unchanged.';}catch(e){$('#vst-pricing-status').textContent=e.message;}finally{vstPriceBusy=false;$('#vst-pricing-save').disabled=false;}
+});
+
 const autoApple=document.createElement('input');autoApple.type='checkbox';autoApple.checked=true;autoApple.id='pricing-apple-auto';const autoAppleLabel=text('label',' Also publish saved prices to Apple');autoAppleLabel.prepend(autoApple);$('#pricing-save').before(autoAppleLabel);
 const publishApple=text('button','Publish saved prices to Apple');publishApple.type='button';publishApple.title='Publish the saved USD prices for implemented iPhone features. Apple controls processing and review.';$('#pricing-refresh').after(publishApple);
 const appleStatus=text('pre','Apple prices have not been checked.');appleStatus.setAttribute('aria-live','polite');$('#pricing-status').after(appleStatus);
@@ -172,4 +195,5 @@ const supportDialog=$('#support-dialog'),supportFrame=$('#support-frame');
 $('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src=portalBase+'/support/#support';supportDialog.showModal();$('#support-close').focus();});
 $('#support-close').addEventListener('click',()=>supportDialog.close());
 supportDialog.addEventListener('close',()=>{supportFrame.removeAttribute('src');$('#support-open').focus({preventScroll:true});});
+
 
