@@ -1,5 +1,7 @@
 import {syncApplePrices,APPLE_PRICES_KEY} from './apple-pricing.js';
 import {vstProducts} from './vst-products.js';
+import {VST_PRODUCTS} from './vst-products.js';
+import {publishVstRelease} from './vst-releases.js';
 import {checkStore,publicStore,storeStatus,readPublicStore,STORE_KEY} from './appstore-watch.js';
 import {supportChatHttp, HelpChat} from './support-chat.js';
 export {HelpChat};
@@ -218,6 +220,16 @@ export default {
     const headers=new Headers();object.writeHttpMetadata(headers);headers.set('Content-Length',String(object.size));headers.set('ETag',object.httpEtag);headers.set('Cache-Control','public, max-age=2592000, immutable');headers.set('X-Content-Type-Options','nosniff');headers.set('Content-Disposition','attachment; filename="'+key.split('/').pop()+'"');
     return new Response(request.method==='HEAD'?null:object.body,{headers});
   }
+  const vstFeed=path.match(/^\/releases\/vst\/([a-z0-9-]+)\/latest$/);
+  const vstDownload=path.match(/^\/download\/vst\/([a-z0-9-]+)\/(windows-x64|macos-arm64|macos-x64)$/);
+  if((vstFeed||vstDownload)&&['GET','HEAD'].includes(request.method)){
+    const product=(vstFeed||vstDownload)[1];if(!Object.hasOwn(VST_PRODUCTS,product))return reply({error:'Unknown VST product'},404);
+    const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
+    const response=await stub.fetch('https://registry/releases/vst/'+product+'/latest');
+    if(vstFeed)return response;
+    const data=await response.json(),artifact=data.release?.payload?.artifacts?.[vstDownload[2]];
+    return artifact?new Response(null,{status:302,headers:{Location:artifact.url,'Cache-Control':'no-store'}}):reply({available:false,message:'This VST installer is not published yet'},404);
+  }
   if(path==='/releases/latest'&&request.method==='GET'){
     const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));return stub.fetch('https://registry/releases/latest');
   }
@@ -228,7 +240,7 @@ export default {
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/apple-pricing','/admin/apple-pricing-sync','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/vst-release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/apple-pricing','/admin/apple-pricing-sync','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -271,11 +283,17 @@ export class LicenseRegistry {
        if(!this.flightJob)this.flightJob=checkApple(this.state.storage,this.env);
        try{return reply(await this.flightJob);}finally{this.flightJob=null;}
       }
+      const vstFeed=new URL(request.url).pathname.match(/^\/releases\/vst\/([a-z0-9-]+)\/latest$/);
+      if(vstFeed){
+        if(!Object.hasOwn(VST_PRODUCTS,vstFeed[1]))return reply({error:'Unknown VST product'},404);
+        const release=await this.state.storage.get('vst-release:stable:'+vstFeed[1]);return reply(release?{release:await this.signed(release)}:{available:false,product:vstFeed[1]});
+      }
       if(new URL(request.url).pathname==='/releases/latest'){
         const release=await this.state.storage.get('release:stable');return reply(release?{release:await this.signed(release)}:{available:false});
       }
       if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
       const path=new URL(request.url).pathname;const {data,bucket,network,catalog,supplied}=await request.json();const now=Math.floor(Date.now()/1000);
+      if(path==='/admin/vst-release')return reply(await publishVstRelease(this.state.storage,data,now));
       if(path.startsWith('/internal/support/')){
        const work=(this.supportQueue||Promise.resolve()).then(()=>supportReports(this.state.storage,this.env,path,data,bucket,now));this.supportQueue=work.catch(()=>{});return await work;
       }
