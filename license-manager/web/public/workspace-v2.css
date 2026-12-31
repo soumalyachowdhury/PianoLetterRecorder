@@ -47,3 +47,60 @@
 #support-frame{width:100%;flex:1;min-height:0;border:0;background:#0b0b12}
 @media(max-width:600px){#support-dialog{width:100vw;height:100dvh;border-radius:0;border:0}}
 
+
+/* Shared Melodiverse public-site chrome, including direct and embedded private routes. */
+.mv-site-nav{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:82px;padding:0 max(5.2%,calc((100% - 1192px)/2));background:#0b0b12f5;border-bottom:1px solid #ffffff20;backdrop-filter:blur(18px);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.mv-site-nav a,.mv-site-footer a{color:#bcb9c6;text-decoration:none}
+.mv-site-nav .mv-brand{display:flex;align-items:center;gap:11px;font-size:1.42rem;font-weight:740;letter-spacing:-.045em;color:#f7f4ef;white-space:nowrap}
+.mv-brand em{color:#f0bc82;font-style:normal}
+.mv-mark{display:flex;justify-content:center;align-items:center;gap:3px;width:36px;height:36px;border:1px solid #e0ad7b;border-radius:50%;box-shadow:0 0 24px #eab87a22;flex:none}
+.mv-mark i{width:3px;height:14px;border-radius:2px;background:linear-gradient(#ffe1bf,#b185f9);transform:skew(-12deg)}
+.mv-mark i:nth-child(2){height:23px}.mv-mark i:nth-child(3){height:29px}.mv-mark i:nth-child(4){height:17px}
+.mv-site-nav nav{display:flex;align-items:center;gap:30px;margin:0}
+.mv-site-nav nav a{font-size:14px;padding:25px 0;position:relative;white-space:nowrap;margin:0}
+.mv-site-nav nav a[aria-current=page],.mv-site-nav a:hover,.mv-site-footer a:hover{color:#f7f4ef}
+.mv-site-nav nav a[aria-current=page]::after{content:"";position:absolute;left:0;right:0;bottom:12px;height:2px;background:#f0bc82}
+.mv-lock{display:inline-block;width:11px;height:10px;border:1px solid currentColor;border-radius:2px;position:relative;margin-right:7px}.mv-lock:before{content:"";position:absolute;height:6px;width:7px;border:1px solid currentColor;border-bottom:0;border-radius:6px 6px 0 0;left:1px;top:-7px}
+.mv-site-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:28px 5.2%;border-top:1px solid #ffffff20;color:#bcb9c6;font-size:13px;background:#0b0b12}
+.mv-site-footer nav{display:flex;flex-wrap:wrap;gap:18px}
+.mv-site-nav a:focus-visible,.mv-site-footer a:focus-visible{outline:2px solid #f0bc82;outline-offset:4px;border-radius:3px}
+@media(max-width:650px){.mv-site-nav{min-height:auto;padding:13px 16px 0;flex-wrap:wrap;gap:5px}.mv-site-nav nav{width:100%;justify-content:space-between;gap:12px}.mv-site-nav nav a{padding:12px 0;font-size:13px}.mv-site-nav nav a[aria-current=page]::after{bottom:4px}.mv-site-footer{padding:18px 16px}}
+
+/* The private workspace uses the same dark brand palette, without changing any form or action. */
+:root{color-scheme:dark;background:#0b0b12;color:#f7f4ef;--mv-panel:#161421;--mv-muted:#bcb9c6;--mv-border:#ffffff25;--mv-gold:#f0bc82;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+body{min-height:100vh;background:radial-gradient(ellipse at 90% 0%,#53387835,transparent 48%),#0b0b12}
+body>header{background:transparent;border-bottom:1px solid var(--mv-border);padding:24px max(5.2%,calc((100% - 1390px)/2));color:#f7f4ef}
+body>header h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.04em;margin:5px 0}
+.eyebrow{color:var(--mv-gold);font-size:11px;letter-spacing:.16em}
+#identity{color:var(--mv-muted)}
+main{padding:24px clamp(14px,3vw,40px) 48px;min-height:55vh}
+aside,.editor,.transactions-panel,dialog{background:linear-gradient(145deg,#1a1826,#13121c);border-color:var(--mv-border);color:#f7f4ef;box-shadow:0 12px 30px #0002}
+aside{top:100px}
+button,header button{background:#252130;border-color:#ffffff30;color:#f7f4ef;border-radius:8px}
+button:hover,header button:hover{background:#382d46;border-color:#b7a1fb}
+.primary,.admin-tabs [aria-selected=true]{background:linear-gradient(120deg,#f8d1a4,#dfa165);color:#171017;border-color:transparent;font-weight:720}
+.primary:hover,.admin-tabs [aria-selected=true]:hover{background:#ffd5a8;color:#171017}
+.admin-tabs{padding:4px;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--mv-border);padding-bottom:14px}
+.admin-tabs button{white-space:normal;text-align:left}
+label span,p,.muted,.save-row span,.license-item small,.test-cleanup-controls span{color:var(--mv-muted)}
+input:not([type=radio]):not([type=checkbox]),select,textarea{background:#0d0c15;color:#f7f4ef;border-color:#ffffff38}
+input[readonly]{background:#1e1b2a!important;color:#d1cadb!important}
+input[type=radio],input[type=checkbox]{accent-color:var(--mv-gold)}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--mv-gold);outline-offset:2px}
+fieldset,.table-wrap,.price-editor,.sandbox-prices,.test-form,#sandbox-licenses p{border-color:var(--mv-border);background:#14121d}
+.license-item{background:#1c1926;border-color:var(--mv-border)}
+.license-item.selected{background:#34283e;border-color:#f0bc82}
+.pill{background:#f0bc8220;border:1px solid #f0bc8255;color:#f0bc82}
+#status,#sandbox-status{background:#201b30;border:1px solid #b7a1fb44;color:#d8c9f4}
+#sandbox-panel>p:first-of-type{background:#382a1e;border-color:#e7c57466;color:#ffe0aa}
+.transactions-panel h2,.transactions-panel h3,.sandbox-prices summary,.test-form #sandbox-total{color:#f7f4ef}
+.price-editor .table-wrap,.sandbox-prices .table-wrap,.test-form .feature-grid label{background:#171421;border-color:var(--mv-border)}
+th{background:#252031;color:#e9ddec}th,td,#networks div{border-bottom-color:var(--mv-border)}
+tbody tr:hover,.group-row{background:#30263d}
+dialog::backdrop{background:#05040abd;backdrop-filter:blur(3px)}
+#access-dialog,#help-dialog{max-height:90dvh;overflow:auto}
+#access-dialog .mv-site-nav{position:static;padding:0 0 10px;margin-bottom:14px;background:transparent;min-height:58px;}
+#access-dialog .mv-site-nav nav a{padding:14px 0}
+#access-dialog .mv-site-nav nav a[aria-current=page]::after{bottom:3px}
+@media(max-width:800px){body>header{padding:18px 16px}.head-actions{padding:0}.workspace{gap:14px}aside{position:static}.admin-tabs button{flex:1 1 140px}.section-title{flex-wrap:wrap}.transactions-panel{padding:16px}}
+
