@@ -1,3 +1,4 @@
+import {syncApplePrices,APPLE_PRICES_KEY} from './apple-pricing.js';
 import {checkStore,publicStore,storeStatus,readPublicStore,STORE_KEY} from './appstore-watch.js';
 import {supportChatHttp, HelpChat} from './support-chat.js';
 export {HelpChat};
@@ -226,7 +227,7 @@ export default {
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/apple-pricing','/admin/apple-pricing-sync','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -313,7 +314,16 @@ export class LicenseRegistry {
       }
       if(API_PATHS.includes(path))return reply(await integration(this.state.storage,path,data,now));
       if(path==='/admin/pricing')return reply(await readPricing(this.state.storage));
-      if(path==='/admin/pricing-save')return reply(await savePricing(this.state.storage,data));
+      if(path==='/admin/pricing-save'){
+       if(this.applePricingJob)return reply({error:'Apple price publication is running. Wait before editing the catalog.'},409);
+       return reply(await savePricing(this.state.storage,data));
+      }
+      if(path==='/admin/apple-pricing')return reply(await this.state.storage.get(APPLE_PRICES_KEY)||{rows:[],complete:false});
+      if(path==='/admin/apple-pricing-sync'){
+       if(this.applePricingJob)return reply({error:'Apple price publication is already running.'},409);
+       this.applePricingJob=syncApplePrices(this.state.storage,this.env,data);
+       try{return reply(await this.applePricingJob);}finally{this.applePricingJob=null;}
+      }
       if(['/admin/financials','/admin/expense-save'].includes(path))return reply(await financials(this.state.storage,path,data,now));
       if(path==='/admin/transactions')return reply(await listPurchases(this.state.storage,data,now));
       if(path==='/admin/delete-transactions')return reply(await deletePurchases(this.state.storage,data,now));

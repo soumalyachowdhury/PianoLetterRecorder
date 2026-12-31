@@ -69,6 +69,12 @@ async function loadPricing(){
  try{pricingCatalog=await api('pricing');renderPricing();$('#pricing-status').textContent='Loaded. Enter prices and publish when ready.';$('#pricing-save').disabled=false;}catch(e){$('#pricing-status').textContent=e.message;}finally{pricingBusy=false;}
 }
 $('#pricing-refresh').addEventListener('click',loadPricing);
+const publishApple=text('button','Publish saved prices to Apple');publishApple.type='button';publishApple.title='Publish the saved USD prices for implemented iPhone features. Apple controls processing and review.';$('#pricing-refresh').after(publishApple);
+const appleStatus=text('pre','Apple prices have not been checked.');appleStatus.setAttribute('aria-live','polite');$('#pricing-status').after(appleStatus);
+function showApplePrices(data){appleStatus.textContent=(data.note||'Apple price publication status')+'\n'+(data.rows||[]).map(r=>[r.feature,r.term||'',r.state,r.message||''].join(' · ')).join('\n');}
+publishApple.onclick=async()=>{if(pricingBusy)return;if(!pricingCatalog)await loadPricing();if(!pricingCatalog)return;pricingBusy=true;publishApple.disabled=true;$('#pricing-save').disabled=true;appleStatus.textContent='Publishing saved prices to Apple… Keep this page open.';try{showApplePrices(await api('apple-pricing-sync',{revision:pricingCatalog.revision}));}catch(e){appleStatus.textContent=e.message;try{showApplePrices(await api('apple-pricing'));}catch{}}finally{pricingBusy=false;publishApple.disabled=false;$('#pricing-save').disabled=false;}};
+const appleLink=text('a','Open App Store Connect');appleLink.href='https://appstoreconnect.apple.com/apps/6852974721/distribution';appleLink.target='_blank';appleLink.rel='noopener';publishApple.after(appleLink);
+
 const editPrices=text('button','Edit prices');editPrices.type='button';editPrices.title='Change prices, then Save & publish prices';$('#pricing-refresh').before(editPrices);editPrices.onclick=async()=>{if(!pricingCatalog)await loadPricing();const first=$('#pricing-body input');if(first){first.focus();first.select();$('#pricing-status').textContent='Edit any amount below, then Save & publish prices. Existing purchases retain their recorded amounts.';}};
 $('#pricing-form').addEventListener('submit',async e=>{
  e.preventDefault();if(pricingBusy||!pricingCatalog)return;
