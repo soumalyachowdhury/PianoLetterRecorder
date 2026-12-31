@@ -4,10 +4,12 @@
   const SERVICE = 'https://piano-license-service.piano-lessons-84b215718d.workers.dev';
   const SITE = location.origin;
   const ADMIN = 'https://pn-license-manager.piano-lessons-84b215718d.workers.dev';
+  const primaryPages = new Set(['/', '/products/', '/my-melodiverse/']);
   const pages = new Set(['/', '/products/', '/products/demo/', '/products/purchase/']);
   const servicePages = new Set(['/', '/privacy', '/download/ios', '/mobile/']);
   const files = /^\/(?:download\/(?:windows|mac|android|help|chord-guide)|downloads\/releases\/[^?#]+)$/;
   const cleanPath = p => p.replace(/\/index\.html$/, '/') || '/';
+  const primary = url => url.origin === SITE && primaryPages.has(cleanPath(url.pathname));
   function route(url) {
     if (url.origin === ADMIN && location.pathname.startsWith('/my-melodiverse') && (
       (['/support','/support/'].includes(url.pathname) && ['', '#support', '#apps'].includes(url.hash)) ||
@@ -84,7 +86,14 @@
       dialog.showModal();button.focus();
       return true;
     }
-    host={open,close,isTop: win=>stack.at(-1)?.frame.contentWindow===win};
+    function navigateMain(raw) {
+      let url; try { url=new URL(raw,location.href); } catch {return false;}
+      if(!primary(url))return false;
+      while(stack.length)close();
+      if(url.href!==location.href)location.assign(url.href);
+      return true;
+    }
+    host={open,close,navigateMain,isTop: win=>stack.at(-1)?.frame.contentWindow===win};
     Object.defineProperty(window,'MelodiverseNavigation',{value:host});
     window.addEventListener('message',e=>{
       const current=stack.at(-1);
@@ -92,7 +101,9 @@
       if(e.data.action==='close')close();
       if(e.data.action==='open'&&typeof e.data.url==='string'){
         let url;try{url=new URL(e.data.url);}catch{return;}
-        if((url.origin===SERVICE||url.origin===SITE)&&route(url)==='page')open(url.href);
+        // The download service sends Home/Products navigation through this bridge.
+        if(primary(url) && cleanPath(url.pathname)!=='/my-melodiverse/')navigateMain(url.href);
+        else if((url.origin===SERVICE||url.origin===SITE)&&route(url)==='page')open(url.href);
       }
     });
   }
@@ -101,6 +112,12 @@
     const link=e.target.closest?.('a[href]');
     if(!link||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
     let url;try{url=new URL(link.href,location.href);}catch{return;}
+    // The three links in the header are normal site navigation, including inside dialogs.
+    // Leave document-body links on the existing modal stack, even when they link to Products.
+    if(primary(url) && link.closest('header nav[aria-label="Main navigation"], header a.brand')) {
+      if(window.top!==window && host.navigateMain(url.href)){e.preventDefault();e.stopPropagation();}
+      return;
+    }
     // In-page anchors stay within their screen; the protected owner workspace
     // and untrusted external services are not embedded.
     if(url.origin===SITE&&cleanPath(url.pathname)===cleanPath(location.pathname)&&url.hash)return;
