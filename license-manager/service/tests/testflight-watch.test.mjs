@@ -65,6 +65,6 @@ test('an Apple outage removes a previously published link; stale publication can
 });
 test('scheduled handler invokes the internal checker; unauthenticated callers cannot force checks',async()=>{
  const calls=[];const e={...env,ADMIN_TOKEN:'owner',LICENSES:{idFromName:()=>0,get:()=>({fetch:async(path,args)=>{calls.push(path);return Response.json({published:false});}})}};
- await worker.scheduled({},e);assert.deepEqual(calls,['https://registry/internal/support/cleanup','https://registry/internal/testflight/check']);
- const r=await worker.fetch(new Request('https://example.invalid/admin/testflight-check',{method:'POST'}),e,{});assert.equal(r.status,401);assert.equal(calls.length,2);
+ await worker.scheduled({},e);assert.deepEqual(calls,['https://registry/internal/support/cleanup','https://registry/internal/testflight/check','https://registry/internal/appstore/check']);
+ const r=await worker.fetch(new Request('https://example.invalid/admin/testflight-check',{method:'POST'}),e,{});assert.equal(r.status,401);assert.equal(calls.length,3);
 });
