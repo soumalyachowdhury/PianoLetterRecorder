@@ -4,6 +4,8 @@
   const SERVICE = 'https://piano-license-service.piano-lessons-84b215718d.workers.dev';
   const SITE = location.origin;
   const ADMIN = 'https://pn-license-manager.piano-lessons-84b215718d.workers.dev';
+  const portalPrefix='/my-melodiverse/tools/';
+  const portalTool = url => url.origin===SITE && (url.pathname===portalPrefix || url.pathname===portalPrefix+'support/');
   const primaryPages = new Set(['/', '/products/', '/my-melodiverse/']);
   const pages = new Set(['/', '/products/', '/products/demo/', '/products/purchase/']);
   const servicePages = new Set(['/', '/privacy', '/download/ios', '/mobile/']);
@@ -11,6 +13,7 @@
   const cleanPath = p => p.replace(/\/index\.html$/, '/') || '/';
   const primary = url => url.origin === SITE && primaryPages.has(cleanPath(url.pathname));
   function route(url) {
+    if(portalTool(url)&&location.pathname.startsWith('/my-melodiverse/'))return 'page';
     if (url.origin === ADMIN && location.pathname.startsWith('/my-melodiverse') && (
       (['/support','/support/'].includes(url.pathname) && ['', '#support', '#apps'].includes(url.hash)) ||
       (url.pathname === '/' && ['', '#transactions', '#pricing', '#sandbox'].includes(url.hash))
@@ -25,8 +28,8 @@
     '/products/purchase/':'Configure license', '/privacy':'License privacy',
     '/support':'Support & testing', '/support/':'Support & testing', '/download/ios':'iPhone & iPad testing', '/mobile/':'Mobile browser preview'
   };
-  const adminLabels = { '#support':'Support', '#apps':'Apps', '#transactions':'Transactions', '#pricing':'Pricing', '#sandbox':'Payment testing' };
-  const label = url => url.origin === ADMIN ? (adminLabels[url.hash] || (url.pathname.startsWith('/support') ? 'Support' : 'License management')) : url.origin === SERVICE && url.pathname === '/' ? 'Official downloads' : labels[cleanPath(url.pathname)] || 'Melodiverse';
+  const adminLabels = { '#support':'Support', '#apps':'Apps', '#transactions':'Transactions', '#pricing':'Pricing', '#sandbox':'Payment testing', '#financials':'Accountant · P&L', '#users':'Admin users' };
+  const label = url => (url.origin === ADMIN||portalTool(url)) ? (adminLabels[url.hash] || ((url.pathname.startsWith('/support')||url.pathname.endsWith('/support/')) ? 'Support' : 'Melodiverse Accountant')) : url.origin === SERVICE && url.pathname === '/' ? 'Official downloads' : labels[cleanPath(url.pathname)] || 'Melodiverse';
   let host;
   try { if (window.top !== window && window.top.location.origin === SITE) host = window.top.MelodiverseNavigation; } catch {}
   function directDownload(url) {
@@ -74,6 +77,7 @@
       const button=document.createElement('button');button.className='mv-layer-button';button.type='button';button.textContent='×  Close';button.setAttribute('aria-label','Close '+label(url));
       const frame=document.createElement('iframe');frame.title=label(url);frame.src=url.href;frame.allow='fullscreen';
       bar.append(heading,note,button);
+      if(portalTool(url)){const full=document.createElement('a');full.className='mv-layer-button';full.href=url.href;full.textContent='Open full screen';full.addEventListener('click',e=>{e.stopPropagation();location.assign(url.href);e.preventDefault();});bar.insertBefore(full,button);}
       if(url.origin===ADMIN){const login=document.createElement('a');login.className='mv-layer-button';login.href=url.href;login.target='_blank';login.rel='noopener noreferrer';login.textContent='Sign in if needed';bar.insertBefore(login,button);}
       // TestFlight is an external Apple service that can deliberately refuse framing.
       if(url.origin===SERVICE && url.pathname==='/download/ios'){
