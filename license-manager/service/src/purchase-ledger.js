@@ -1,5 +1,6 @@
 // Owner-only purchase history with explicit deletion tombstones for replay safety.
 const FEATURES=['base','lyrics','chords','melody','lessons'];
+import {VST_PRODUCTS,vstProducts} from './vst-products.js';
 const PAYMENT=['amount_paid_minor','currency','paid_at'];
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),b=>b.toString(16).padStart(2,'0')).join('');
 const identity=row=>row.transaction_id?String(row.payment_provider||'unspecified').toLowerCase()+'|'+row.transaction_id:null;
@@ -15,6 +16,7 @@ async function append(tx,row,kh,revision,now,{source,kind,payment=true,id,summar
   return null;
  }
  const record={entry_id,key_hash:kh,license_id:row.license_id,customer:row.customer||'',email:row.email||'',license_kind:row.license_kind||'individual',features:FEATURES.filter(f=>row[f]),license_revision:revision,expires_utc:row.expires_utc||null,source,kind,summary:summary||(source==='imported_metadata'?'Imported latest saved purchase metadata; earlier changes were not retained.':kind==='license_issued'?'License created.':''),recorded_at:now,transaction_id:payment?row.transaction_id||'':'',payment_provider:payment?row.payment_provider||'':'',amount_paid_minor:payment?row.amount_paid_minor??null:null,currency:payment?row.currency||'':'',paid_at:payment?row.paid_at||'':''};
+ record.vst_products=vstProducts(row.vst_products??[]);
  const order=String(9999999999999999n-BigInt(Math.floor(now*1000))).padStart(16,'0')+':'+entry_id;
  await tx.put('purchase:'+entry_id,record);await tx.put('purchase-log:'+order,record);
  return record;
@@ -54,6 +56,9 @@ function changeReason(old,row,paid){
  if(!old)return {kind:'purchase',summary:'License created; payment recorded.'};
  const labels={base:'Basic',lyrics:'Lyrics',chords:'Chords',melody:'Melody notes',lessons:'Partner lessons'};
  const added=FEATURES.filter(f=>row[f]&&!old[f]),removed=FEATURES.filter(f=>old[f]&&!row[f]);const parts=[];let kind=null;
+ const oldVst=vstProducts(old.vst_products??[]),newVst=vstProducts(row.vst_products??[]);
+ const addedVst=newVst.filter(id=>!oldVst.includes(id)),removedVst=oldVst.filter(id=>!newVst.includes(id));
+ if(addedVst.length||removedVst.length){kind=paid?'upgrade':'feature_change';if(addedVst.length)parts.push('Added VSTs: '+addedVst.map(id=>VST_PRODUCTS[id]).join(', '));if(removedVst.length)parts.push('Removed VSTs: '+removedVst.map(id=>VST_PRODUCTS[id]).join(', '));}
  if(old.status!==row.status){kind=row.status==='active'?'reinstated':row.status==='revoked'?'revoked':'status_change';parts.push(row.status==='active'?'License reinstated':row.status==='revoked'?'License revoked':'Status changed to '+row.status);}
  if(added.length||removed.length){kind??=paid?'upgrade':'feature_change';if(added.length)parts.push('Added features: '+added.map(f=>labels[f]).join(', '));if(removed.length)parts.push('Removed features: '+removed.map(f=>labels[f]).join(', '));}
  const before=old.expires_utc?Date.parse(old.expires_utc):null,after=row.expires_utc?Date.parse(row.expires_utc):null;

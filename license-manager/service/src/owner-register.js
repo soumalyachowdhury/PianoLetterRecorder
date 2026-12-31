@@ -1,6 +1,7 @@
 import {recordLicensePurchase} from './purchase-ledger.js';
 import {purchaseFields,PURCHASE_FIELDS} from './purchase-fields.js';
 import {limits,seedUsage} from './usage.js';
+import {vstProducts} from './vst-products.js';
 const features=['base','lyrics','chords','melody','lessons'];
 const yes=v=>v===true||['true','yes','1','on'].includes(String(v).toLowerCase());
 const clean=(v,n)=>String(v??'').replace(/[\x00-\x1f\x7f]/g,'').slice(0,n);
@@ -14,6 +15,7 @@ export async function normalizeRow(raw){
  if(expiry!==null&&(!Number.isFinite(expiry)||!/(Z|[+-]\d\d:\d\d)$/.test(row.expires_utc)))throw new TypeError('Expiry must include a UTC Z or explicit time-zone offset');
  if(expiry!==null)row.expires_utc=new Date(expiry).toISOString();
  for(const f of features)row[f]=yes(raw[f]);
+ if(Object.hasOwn(raw,'vst_products'))row.vst_products=vstProducts(raw.vst_products);
  const kh=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(row.license_key)))].map(x=>x.toString(16).padStart(2,'0')).join('');
  return {row,kh,expiry:expiry===null?null:expiry/1000};
 }
@@ -40,6 +42,8 @@ export async function saveManagedRow(tx,path,data,{row,kh,expiry},now){
   for(const field of PURCHASE_FIELDS)if(!Object.hasOwn(row,field)&&Object.hasOwn(previous?.row||{},field))row[field]=previous.row[field];
   if(row.amount_paid_minor!=null&&!row.currency)throw new TypeError('Currency is required with a paid amount');
   const policy=await tx.get('license:'+kh);
+  // Cached/older owner forms must not silently remove VST access.
+  row.vst_products=vstProducts(row.vst_products??previous?.row?.vst_products??policy?.vst_products??[]);
   if(path==='/admin/manage-license'){
    if(!['create','update'].includes(data.operation))throw new TypeError('Choose create or update');
    if(data.operation==='create'&&(policy||previous))throw new RegisterConflict('This license already exists. Choose Update existing license.');
@@ -47,7 +51,7 @@ export async function saveManagedRow(tx,path,data,{row,kh,expiry},now){
    if(policy&&policy.license_id!==row.license_id)throw new TypeError('An existing license keeps its ID and key');
    if(policy?.public_demo&&expiry===null)throw new TypeError('A shared demo needs an expiry date');
    await seedUsage(tx,kh);
-   await tx.put('license:'+kh,{...policy,key_hash:kh,license_id:row.license_id,status:row.status,features:features.filter(f=>row[f]),max_devices:row.max_devices,...limits(row),expiry,public_demo:policy?.public_demo||false});
+   await tx.put('license:'+kh,{...policy,key_hash:kh,license_id:row.license_id,status:row.status,features:features.filter(f=>row[f]),vst_products:row.vst_products,max_devices:row.max_devices,...limits(row),expiry,public_demo:policy?.public_demo||false});
   }
   const value={row,key_hash:kh,revision:(previous?.revision||0)+1,created_at:previous?(previous.created_at??null):now,updated_at:now};
   const transaction=path==='/admin/manage-license'?await recordLicensePurchase(tx,row,kh,previous,value.revision,now,data.purchase_source||'manual'):null;

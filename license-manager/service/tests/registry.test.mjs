@@ -62,6 +62,16 @@ async function activationFixture(policy={}){
  const call=async(path,data={},net=network)=>f.call(path,{key_hash:hash,...data},net);
  return {...f,call,key,hash};
 }
+test('VST grants are signed separately; legacy Piano Recorder features and installation remain unchanged',async()=>{
+ const f=await activationFixture({vst_products:['melodiverse-transcribe']});
+ const a=await f.call('/activate',{license_key:f.key,privacy_version:1});assert.equal(a.status,200);
+ assert.deepEqual(a.body.token.payload.features,['base']);
+ assert.deepEqual(a.body.token.payload.vst_products,['melodiverse-transcribe']);
+ const refreshed=await f.call('/refresh',{activation_secret:a.body.activation_secret});
+ assert.equal(refreshed.status,200);assert.equal(refreshed.body.token.payload.installation,install);
+ assert.deepEqual(refreshed.body.token.payload.vst_products,['melodiverse-transcribe']);
+ assert.equal((await f.storage.get('totals:'+f.hash)).installations,1);
+});
 test('same network can serve multiple installations; a third network is rejected atomically',async()=>{
  const f=await activationFixture({max_activations:0});
  let a=await f.call('/activate',{license_key:f.key,privacy_version:1});assert.equal(a.status,200);

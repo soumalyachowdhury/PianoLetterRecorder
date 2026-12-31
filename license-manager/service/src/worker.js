@@ -1,4 +1,5 @@
 import {syncApplePrices,APPLE_PRICES_KEY} from './apple-pricing.js';
+import {vstProducts} from './vst-products.js';
 import {checkStore,publicStore,storeStatus,readPublicStore,STORE_KEY} from './appstore-watch.js';
 import {supportChatHttp, HelpChat} from './support-chat.js';
 export {HelpChat};
@@ -346,7 +347,7 @@ export class LicenseRegistry {
         const publicDemo=data.public_demo??previous?.public_demo??false;
         if(publicDemo&&data.expiry===null)throw new TypeError('A shared public demo requires an expiry date');
         const policy=limits(data,previous);
-        const record={...policy,key_hash:data.key_hash,license_id:data.license_id,status:data.status,features:[...new Set(data.features)],max_devices:data.max_devices,expiry:data.expiry,public_demo:publicDemo};
+        const record={...policy,key_hash:data.key_hash,license_id:data.license_id,status:data.status,features:[...new Set(data.features)],vst_products:vstProducts(data.vst_products??previous?.vst_products??[]),max_devices:data.max_devices,expiry:data.expiry,public_demo:publicDemo};
         await this.state.storage.transaction(async tx=>{if(await tx.get('license-deleted:'+data.key_hash))throw new RegisterConflict('This license was deleted. Create a new key.');await seedUsage(tx,data.key_hash);await tx.put('license:'+data.key_hash,record);});return reply({saved:true,license:record});
       }
       const install=data.installation;if(!/^[a-f0-9]{32}$/.test(install))throw new TypeError('Invalid installation identifier');
@@ -384,7 +385,7 @@ export class LicenseRegistry {
           if(!seat||!await equal(seat.secret_hash,secretHash))throw new Denied('Activation is not valid. Activate the license again.');
           await tx.put(seatKey,{...seat,last_seen:now,version:/^\d+(?:\.\d+){1,3}$/.test(data.app_version||'')?data.app_version:seat.version||'unknown'});
         }
-        return {payload:{product:data._appSandbox?'piano-letter-recorder-sandbox':'piano-letter-recorder',license_id:record.license_id,installation:install,features:record.features,issued_at:now,valid_until:Math.min(now+604800,record.expiry??now+604800)}};
+        return {payload:{product:data._appSandbox?'piano-letter-recorder-sandbox':'piano-letter-recorder',license_id:record.license_id,installation:install,features:record.features,vst_products:vstProducts(record.vst_products??[]),issued_at:now,valid_until:Math.min(now+604800,record.expiry??now+604800)}};
       });
       if(result.usage)return reply(result.usage);
       if(result.deactivated)return reply(result);
