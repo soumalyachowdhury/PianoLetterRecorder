@@ -8,16 +8,35 @@ const headers={
  'Permissions-Policy':'camera=(), microphone=(), geolocation=()'
 };
 function secure(response){const h=new Headers(response.headers);for(const [k,v]of Object.entries(headers))h.set(k,v);return new Response(response.body,{status:response.status,headers:h});}
+
+const PORTAL_HOST='sound.melodiverse.cc', PORTAL_PREFIX='/my-melodiverse/tools';
+const PORTAL_AUD='4a80db36d3f39f3832bc3ebc44b1bb818c59e9a5b0ad2277ce06e6926d23a817';
+export function portalRequest(url){
+ return url.hostname===PORTAL_HOST&&url.pathname.startsWith(PORTAL_PREFIX+'/')?{path:url.pathname.slice(PORTAL_PREFIX.length),prefix:PORTAL_PREFIX,aud:PORTAL_AUD}:null;
+}
+const b64hash=async text=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))));
+export async function rewritePortalSupport(body,csp,prefix){
+ const matches=[...body.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
+ if(matches.length!==1)throw Error('Unexpected support script layout');
+ const script=matches[0][1],oldHash="'sha256-"+await b64hash(script)+"'";
+ if(!csp.includes(oldHash))throw Error('Support script hash mismatch');
+ const next=script.replace(/(['"])(\/(?:support\/(?:reports|report-image|reply|screen-request|screen-cancel)|api\/v1\/support-report))\1/g,(_,quote,path)=>quote+prefix+path+quote);
+ const newHash="'sha256-"+await b64hash(next)+"'";
+ return {body:body.replace(matches[0][0],()=>'<script>'+next+'</script>'),csp:csp.replace(oldHash,newHash).replace("frame-ancestors 'none'","frame-ancestors 'self'")};
+}
+
 export default {async fetch(request,env,ctx){
  try{
   // The team address reaches this same application through a service binding.
   // Select its login flow using the actual request hostname, never user headers.
   if(env.TEAM_PORTAL_HOST)env={...env,TEAM_LOGIN_ENABLED:new URL(request.url).hostname===env.TEAM_PORTAL_HOST?'true':'false'};
   // Cloudflare-supplied, verified identity only. A forged email/JWT header is ignored.
-  const url=new URL(request.url),path=url.pathname;
-  const publicResponse=await teamPublic(request,env);if(publicResponse)return secure(publicResponse);
-  const owner=await ownerIdentity(request,env,ctx);
-  const identity=owner?{...owner,role:'owner'}:env.TEAM_LOGIN_ENABLED==='true'?await teamIdentity(request,env):null;
+  const url=new URL(request.url),portal=portalRequest(url),path=portal?.path||url.pathname;
+  // Only this exact private path on the marketing hostname may use its Access audience.
+  if(url.hostname===PORTAL_HOST&&!portal)return secure(reply({error:'Not found'},404));
+  if(!portal){const publicResponse=await teamPublic(request,env);if(publicResponse)return secure(publicResponse);}
+  const owner=portal?await ownerIdentity(request,{...env,ACCESS_AUD:portal.aud},{}):await ownerIdentity(request,env,ctx);
+  const identity=owner?{...owner,role:'owner'}:!portal&&env.TEAM_LOGIN_ENABLED==='true'?await teamIdentity(request,env):null;
   if(!identity){if(env.TEAM_LOGIN_ENABLED==='true'&&!path.startsWith('/api/'))return secure(Response.redirect(new URL('/login/',url),302));return secure(reply({error:'Sign-in required.'},env.TEAM_LOGIN_ENABLED==='true'?401:403));}
   if(path==='/api/me')return secure(reply({email:identity.email,role:identity.role}));
   // Support is owner-only, not a team-manager privilege.
@@ -33,7 +52,8 @@ export default {async fetch(request,env,ctx){
     if(!csp||!csp.includes("frame-ancestors 'none'"))return secure(reply({error:'Support page security configuration unavailable'},503));
     h.set('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self' https://sound.melodiverse.cc"));
     h.set('Cache-Control','no-store, private');h.set('X-Robots-Tag','noindex, nofollow, noarchive');h.set('Referrer-Policy','no-referrer');
-    const body=(await upstream.text()).replace('<a href="/">Downloads</a>','');
+    let body=(await upstream.text()).replace('<a href="/">Downloads</a>','');
+    if(portal){const rewritten=await rewritePortalSupport(body,csp,portal.prefix);body=rewritten.body;h.set('Content-Security-Policy',rewritten.csp);}
     return new Response(request.method==='HEAD'?null:body,{headers:h});
   }
   if(['/support/reports','/support/report-image','/support/reply','/support/screen-request','/support/screen-cancel','/api/v1/support-report'].includes(path)){
@@ -62,6 +82,10 @@ export default {async fetch(request,env,ctx){
    return secure(response);
   }
   if(request.method!=='GET'&&request.method!=='HEAD')return secure(reply({error:'Not allowed'},405));
+  if(portal){
+   const assetURL=new URL(url);assetURL.pathname=path;
+   return secure(await env.ASSETS.fetch(new Request(assetURL,request)));
+  }
   return secure(await env.ASSETS.fetch(request));
  }catch{return secure(reply({error:'Private manager temporarily unavailable. No changes were confirmed.'},503));}
 }};
