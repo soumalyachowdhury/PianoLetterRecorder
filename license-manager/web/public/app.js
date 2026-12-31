@@ -1,3 +1,4 @@
+const portalBase=location.pathname.startsWith('/my-melodiverse/tools/')?'/my-melodiverse/tools':'';
 import {adminDashboard} from './admin-dashboard.js';
 import {transactionCleanup} from './transaction-cleanup.js';
 import {licenseCleanup} from './license-cleanup.js';
@@ -15,7 +16,7 @@ function status(text){$('#status').textContent=text;}
 function text(tag,value){const e=document.createElement(tag);e.textContent=String(value??'');return e;}
 function field(name){return form.elements.namedItem(name);}
 function utc(v){return v?new Date(v*1000).toISOString().replace('T',' ').replace('.000Z',' UTC'):'Not recorded';}
-async function api(path,data={},signal){const response=await fetch('/api/'+path,{method:'POST',credentials:'same-origin',signal,headers:{'Content-Type':'application/json','X-PN-Request':'owner-ui'},body:JSON.stringify(data)});let value;try{value=await response.json();}catch{throw Error('Sign-in expired or service unavailable. Reload this page; no changes were confirmed.');}if(!response.ok)throw Error(value.error||'Request failed');return value;}
+async function api(path,data={},signal){const response=await fetch(portalBase+'/api/'+path,{method:'POST',credentials:'same-origin',signal,headers:{'Content-Type':'application/json','X-PN-Request':'owner-ui'},body:JSON.stringify(data)});let value;try{value=await response.json();}catch{throw Error('Sign-in expired or service unavailable. Reload this page; no changes were confirmed.');}if(!response.ok)throw Error(value.error||'Request failed');return value;}
 const mainCleanup=licenseCleanup({api,reload:load,lock:setBusy,status,invalidate(removed){loadId++;const ids=new Set(removed);register=register.filter(r=>!ids.has(r._key_hash));policies=policies.filter(r=>!ids.has(r.key_hash));reports.clear();usageRows=[];renderUsage();$('#usage-detail').textContent='';$('#networks').replaceChildren();$('#refresh-usage').disabled=false;if(ids.has(selected?._key_hash)){selected=null;newRow();}else list();}});
 for(const [name,label]of Object.entries(FEATURES)){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.name=name;l.append(i,document.createTextNode(' '+label));$('#features').append(l);}
 function setBusy(value){busy=value;mainCleanup.setBusy(value);for(const e of document.querySelectorAll('#editor input,#editor select,#editor textarea,#editor button,input[name=operation],#refresh,#license-search'))e.disabled=value;if(!value)mode();}
@@ -104,10 +105,10 @@ async function loadTransactions(reset=true,force=false){
 $('#transaction-refresh').addEventListener('click',()=>loadTransactions(true));$('#transaction-more').addEventListener('click',()=>loadTransactions(false));
 $('#transaction-search').addEventListener('input',()=>{clearTimeout(transactionTimer);transactionTimer=setTimeout(()=>loadTransactions(true),300);});
 
-try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)throw Error('Owner sign-in required. Reload to sign in.');const me=await r.json();currentRole=me.role||'owner';dashboard.setRole(currentRole);$('#support-open').hidden=currentRole!=='owner';if(currentRole!=='owner')for(const name of ['users','sandbox']){const n=tabNames.indexOf(name);if(n>=0)tabNames.splice(n,1);}$('#identity').textContent=me.email+' · '+(currentRole==='owner'?'Primary owner':'Manager');await load();}catch(e){status(e.message);$('#save').disabled=true;}
+try{const r=await fetch(portalBase+'/api/me',{credentials:'same-origin'});if(!r.ok)throw Error('Owner sign-in required. Reload to sign in.');const me=await r.json();currentRole=me.role||'owner';dashboard.setRole(currentRole);$('#support-open').hidden=currentRole!=='owner';if(currentRole!=='owner')for(const name of ['users','sandbox']){const n=tabNames.indexOf(name);if(n>=0)tabNames.splice(n,1);}$('#identity').textContent=me.email+' · '+(currentRole==='owner'?'Primary owner':'Manager');await load();}catch(e){status(e.message);$('#save').disabled=true;}
 
 
-if(location.hash==='#pricing')switchSection('pricing');
+
 
 let sandboxState=null,sandboxBusy=false;const sandboxForm=$('#sandbox-form');
 const cleanupControls=testCleanup({api,reload:loadSandbox});
@@ -136,12 +137,13 @@ async function loadSandbox(){
 }
 $('#sandbox-refresh').addEventListener('click',loadSandbox);$('#sandbox-upgrade').addEventListener('change',()=>sandboxOptions(true));sandboxForm.addEventListener('change',()=>sandboxOptions());
 sandboxForm.addEventListener('submit',async e=>{e.preventDefault();if(sandboxBusy||!sandboxState)return;sandboxBusy=true;sandboxOptions();$('#sandbox-status').textContent='Creating secure TEST Checkout…';
- try{const r=await api('sandbox-start',{features:sandboxSelection(),term:$('#sandbox-term').value,renew:$('#sandbox-renew').checked,upgrade:$('#sandbox-upgrade').value||null});const u=new URL(r.url);if(u.origin!=='https://checkout.stripe.com')throw Error('Invalid checkout address');location.assign(u.href);}catch(e){$('#sandbox-status').textContent=e.message;sandboxBusy=false;sandboxOptions();}
+ try{const r=await api('sandbox-start',{features:sandboxSelection(),term:$('#sandbox-term').value,renew:$('#sandbox-renew').checked,upgrade:$('#sandbox-upgrade').value||null});const u=new URL(r.url);if(u.origin!=='https://checkout.stripe.com')throw Error('Invalid checkout address');if(window.top!==window)window.top.location.assign(u.href);else location.assign(u.href);}catch(e){$('#sandbox-status').textContent=e.message;sandboxBusy=false;sandboxOptions();}
 });
 const returnedSession=new URLSearchParams(location.search).get('sandbox_session');
 if(returnedSession){$('#sandbox-reconcile').hidden=false;$('#sandbox-reconcile-status').textContent='Returned from Stripe. A signed event or server verification must confirm payment.';$('#sandbox-reconcile').addEventListener('click',async()=>{try{await api('sandbox-reconcile',{session:returnedSession});$('#sandbox-reconcile-status').textContent='Stripe confirmed payment. Isolated license and ledger updated.';await loadSandbox();}catch(e){$('#sandbox-reconcile-status').textContent=e.message;}});
 }
 if(location.hash==='#sandbox'||returnedSession)switchSection('sandbox');
+else if(['#pricing','#transactions','#financials','#users'].includes(location.hash)&&tabNames.includes(location.hash.slice(1)))switchSection(location.hash.slice(1));
 
 
 let freeChallenge=null,freeBusy=false;
@@ -157,7 +159,7 @@ $('#free-test-verify').addEventListener('click',()=>freeTestAction('verify'));
 $('#free-test-upgrade').addEventListener('click',()=>freeTestAction('upgrade'));
 
 const supportDialog=$('#support-dialog'),supportFrame=$('#support-frame');
-$('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src='/support/#support';supportDialog.showModal();$('#support-close').focus();});
+$('#support-open').addEventListener('click',()=>{if(currentRole!=='owner')return;supportFrame.src=portalBase+'/support/#support';supportDialog.showModal();$('#support-close').focus();});
 $('#support-close').addEventListener('click',()=>supportDialog.close());
 supportDialog.addEventListener('close',()=>{supportFrame.removeAttribute('src');$('#support-open').focus({preventScroll:true});});
 
