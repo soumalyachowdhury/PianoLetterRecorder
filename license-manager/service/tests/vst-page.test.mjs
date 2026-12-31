@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {vstPage} from '../src/vst-page.js';
+const environment=release=>({LICENSES:{idFromName:()=>0,get:()=>({fetch:async()=>Response.json({release:release?{payload:release}:null})})}});
+test('development catalog exposes guides without claiming unpublished installers',async()=>{const html=await(await vstPage(environment(null))).text();assert.match(html,/Quick Start PDF/);assert.match(html,/captioned walkthrough/);assert.match(html,/No public installer/);assert(!html.includes('href="/download/vst/'));});
+test('published feeds provide the corresponding installer links',async()=>{const html=await(await vstPage(environment({version:'0.1.0',artifacts:{'windows-x64':{}}}))).text();assert.match(html,/href="\/download\/vst\/melodiverse-instruments\/windows-x64"/);});
