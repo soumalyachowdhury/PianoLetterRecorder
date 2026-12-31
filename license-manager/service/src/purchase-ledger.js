@@ -15,6 +15,7 @@ async function append(tx,row,kh,revision,now,{source,kind,payment=true,id,summar
   return null;
  }
  const record={entry_id,key_hash:kh,license_id:row.license_id,customer:row.customer||'',email:row.email||'',license_kind:row.license_kind||'individual',features:FEATURES.filter(f=>row[f]),license_revision:revision,expires_utc:row.expires_utc||null,source,kind,summary:summary||(source==='imported_metadata'?'Imported latest saved purchase metadata; earlier changes were not retained.':kind==='license_issued'?'License created.':''),recorded_at:now,transaction_id:payment?row.transaction_id||'':'',payment_provider:payment?row.payment_provider||'':'',amount_paid_minor:payment?row.amount_paid_minor??null:null,currency:payment?row.currency||'':'',paid_at:payment?row.paid_at||'':''};
+ if(Array.isArray(row.vst_products))record.vst_products=[...row.vst_products];
  const order=String(9999999999999999n-BigInt(Math.floor(now*1000))).padStart(16,'0')+':'+entry_id;
  await tx.put('purchase:'+entry_id,record);await tx.put('purchase-log:'+order,record);
  return record;
@@ -99,3 +100,9 @@ export async function deletePurchases(storage,data,now){
   return {deleted:rows.length};
  });
 }
+
+// An entitlement change is an auditable non-payment event, not a checkout.
+export async function recordVstEntitlementChange(tx,row,kh,licenseRevision,vstRevision,enabled,summary,now){
+ return append(tx,{...row,vst_products:enabled},kh,licenseRevision,now,{id:'vst-entitlements|'+kh+'|'+vstRevision,source:'manual',kind:'vst_entitlement_change',payment:false,summary});
+}
+
