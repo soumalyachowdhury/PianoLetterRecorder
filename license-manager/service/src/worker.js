@@ -17,7 +17,7 @@ import {deleteLicenses} from './license-cleanup.js';
 import {freeLicense} from './free-license.js';
 import {taxPreview} from './tax-preview.js';
 import {sandboxRoute,verifyStripeEvent,start,reconcile,stripeCall,sandboxPricing} from './stripe-sandbox.js';
-import {readPricing,savePricing} from './pricing.js';
+import {readPricing,savePricing,readVstPricing,saveVstPricing} from './pricing.js';
 import {listPurchases,deletePurchases,PurchaseConflict} from './purchase-ledger.js';
 import {integration,API_PATHS} from './integration.js';
 import {ownerRegister,RegisterConflict} from './owner-register.js';
@@ -195,9 +195,9 @@ export default {
       return new Response(response.body,{status:response.status,headers:{...headers,'Content-Type':'application/json'}});
     }catch{return out({error:'Sandbox tax estimate unavailable.'},503);}
   }
-  if(path==='/api/v1/pricing'&&request.method==='GET'){
+  if(['/api/v1/pricing','/api/v1/vst-pricing'].includes(path)&&request.method==='GET'){
     const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
-    const response=await stub.fetch('https://registry/public/pricing');
+    const response=await stub.fetch('https://registry/public/'+(path.endsWith('vst-pricing')?'vst-pricing':'pricing'));
     const headers=new Headers(response.headers);headers.set('Access-Control-Allow-Origin','https://sound.melodiverse.cc');headers.set('Vary','Origin');
     return new Response(response.body,{status:response.status,headers});
   }
@@ -240,7 +240,7 @@ export default {
     if(!env.INTEGRATION_TOKEN)return reply({error:'Integration API is not configured'},503);
     if(!await equal(request.headers.get('Authorization'),`Bearer ${env.INTEGRATION_TOKEN}`))return reply({error:'Integration authentication required'},401);
   }
-  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/vst-release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/apple-pricing','/admin/apple-pricing-sync','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
+  if(request.method!=='POST'||!integrationAPI&&!['/activate','/refresh','/deactivate','/admin/upsert','/admin/delete-licenses','/admin/licenses','/admin/release','/admin/vst-release','/admin/usage','/admin/release-network','/admin/financials','/admin/expense-save','/admin/transactions','/admin/delete-transactions','/admin/pricing','/admin/pricing-save','/admin/vst-pricing','/admin/vst-pricing-save','/admin/apple-pricing','/admin/apple-pricing-sync','/admin/register-list','/admin/register-get','/admin/register-import','/admin/manage-license','/usage'].includes(path))return reply({error:'Not found'},404);
   if(path.startsWith('/admin/')&&(!env.ADMIN_TOKEN||!await equal(request.headers.get('Authorization'),`Bearer ${env.ADMIN_TOKEN}`)))return reply({error:'Owner authentication required'},401);
   if(!env.SIGNING_KEY)return reply({error:'Service is not configured'},503);
   if(Number(request.headers.get('Content-Length'))>16384)return reply({error:'Request too large'},413);
@@ -291,6 +291,7 @@ export class LicenseRegistry {
       if(new URL(request.url).pathname==='/releases/latest'){
         const release=await this.state.storage.get('release:stable');return reply(release?{release:await this.signed(release)}:{available:false});
       }
+      if(new URL(request.url).pathname==='/public/vst-pricing')return reply(await readVstPricing(this.state.storage));
       if(new URL(request.url).pathname==='/public/pricing')return reply(await readPricing(this.state.storage));
       const path=new URL(request.url).pathname;const {data,bucket,network,catalog,supplied}=await request.json();const now=Math.floor(Date.now()/1000);
       if(path==='/admin/vst-release')return reply(await publishVstRelease(this.state.storage,data,now));
@@ -332,6 +333,8 @@ export class LicenseRegistry {
         if(!await this.state.storage.getAlarm())await this.state.storage.setAlarm(Date.now()+600000);
       }
       if(API_PATHS.includes(path))return reply(await integration(this.state.storage,path,data,now));
+      if(path==='/admin/vst-pricing')return reply(await readVstPricing(this.state.storage));
+      if(path==='/admin/vst-pricing-save')return reply(await saveVstPricing(this.state.storage,data));
       if(path==='/admin/pricing')return reply(await readPricing(this.state.storage));
       if(path==='/admin/pricing-save'){
        if(this.applePricingJob)return reply({error:'Apple price publication is running. Wait before editing the catalog.'},409);
@@ -417,6 +420,7 @@ export class LicenseRegistry {
     }
   }
 }
+
 
 
 

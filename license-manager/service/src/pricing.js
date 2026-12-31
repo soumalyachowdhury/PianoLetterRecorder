@@ -1,3 +1,4 @@
+import {VST_PRODUCTS} from './vst-products.js';
 export const FEATURE_KEYS=['base','lyrics','chords','melody','lessons'];
 export const TERMS=['monthly','yearly','lifetime'];
 const KEY='commerce:pricing:v1';
@@ -18,3 +19,22 @@ export async function savePricing(storage,data){
   await tx.put(KEY,next);return next;
  });
 }
+
+const VST_KEY='commerce:vst-pricing:v1';
+const vstIds=Object.keys(VST_PRODUCTS);
+export const emptyVstCatalog=()=>({currency:'USD',revision:0,prices:Object.fromEntries(vstIds.map(id=>[id,Object.fromEntries(TERMS.map(t=>[t,null]))])),checkoutEnabled:false});
+export async function readVstPricing(storage){return await storage.get(VST_KEY)||emptyVstCatalog();}
+export async function saveVstPricing(storage,data){
+ if(!Number.isSafeInteger(data.revision)||data.currency!=='USD'||!data.prices||Object.keys(data.prices).length!==vstIds.length)throw new TypeError('Provide all current VST prices in USD');
+ const prices={};
+ for(const id of vstIds){
+  const row=data.prices[id];if(!row||Object.keys(row).length!==3)throw new TypeError('Every VST requires three price fields');
+  prices[id]={};
+  for(const term of TERMS){const n=row[term];if(n!==null&&(!Number.isSafeInteger(n)||n<1||n>10000000))throw new TypeError('Leave blank or enter a positive USD price');prices[id][term]=n;}
+ }
+ return storage.transaction(async tx=>{
+  const old=await readVstPricing(tx);if(old.revision!==data.revision)throw new TypeError('VST prices changed. Reload before saving.');
+  const next={currency:'USD',revision:old.revision+1,prices,checkoutEnabled:false};await tx.put(VST_KEY,next);return next;
+ });
+}
+
