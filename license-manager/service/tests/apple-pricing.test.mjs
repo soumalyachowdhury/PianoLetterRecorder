@@ -9,6 +9,7 @@ function fixture(exact=true){
   if(path.endsWith('/inAppPurchasesV2'))return Response.json({data:['base','lessons'].map(f=>({id:f+'-lifetime',attributes:{productId:'com.pianoletterrecorder.mobile.'+f+'.lifetime',state:'MISSING_METADATA'}}))});
   if(path.endsWith('/subscriptionGroups'))return Response.json({data:['base','lessons'].map(f=>({id:f+'-group',attributes:{referenceName:'Piano '+f}}))});
   if(path.endsWith('/subscriptions')){const f=path.includes('lessons-group')?'lessons':'base';return Response.json({data:['monthly','yearly'].map(t=>({id:f+'-'+t,attributes:{productId:'com.pianoletterrecorder.mobile.'+f+'.'+t,state:'MISSING_METADATA'}}))});}
+  if(path.endsWith('/planAvailabilities'))return Response.json({data:[{attributes:{planType:'UPFRONT'}}]});
   if(path.endsWith('Localizations'))return Response.json({data:[{attributes:{locale:'en-US'}}]});
   if(path.endsWith('/pricePoints')){const id=path.split('/').at(-2).split('-').at(-1);return Response.json({data:[{id:'price-'+id,attributes:{customerPrice:exact?({monthly:'1.00',yearly:'12.00',lifetime:'50.00'}[id]):'0.99'}}]});}
   if(path==='/v1/subscriptionPrices'||path==='/v1/inAppPurchasePriceSchedules')return Response.json({data:{id:'saved'}});
@@ -19,7 +20,7 @@ function fixture(exact=true){
 test('publishes exact requested prices only for implemented mobile features',async()=>{
  const f=fixture(),r=await syncApplePrices(f.storage,{ASC_APP_ID:'app'},{revision:5},f.options);
  assert.equal(r.complete,true);assert.equal(r.rows.filter(r=>r.state==='submitted').length,6);assert.equal(r.rows.filter(r=>r.state==='not-offered').length,3);
- const prices=f.calls.filter(c=>c.path==='/v1/subscriptionPrices');assert.equal(prices.length,4);assert(prices.every(c=>c.body.data.attributes.preserveCurrentPrice));
+ const prices=f.calls.filter(c=>c.path==='/v1/subscriptionPrices');assert.equal(prices.length,4);assert(prices.every(c=>c.body.data.attributes.preserveCurrentPrice));assert(prices.every(c=>c.body.data.attributes.planType==='UPFRONT'));
  assert.equal(f.values.get(APPLE_PRICES_KEY).revision,5);
 });
 test('no silent rounding to a different Apple price point',async()=>{

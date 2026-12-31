@@ -10,7 +10,7 @@ export async function syncApplePrices(storage,env,data,{fetcher=fetch,sign=apple
  const catalog=await readPricing(storage);
  if(data.revision!==catalog.revision)throw new TypeError('Prices changed. Reload the saved catalog before publishing to Apple.');
  if(catalog.currency!=='USD')throw new TypeError('Apple publishing currently needs the USD catalog.');
- const result={revision:catalog.revision,currency:'USD',territory:'USA',updated_at:now,rows:[],note:'Apple controls propagation, review and availability. Existing subscribers keep their current price. Only implemented mobile features are published.'};
+ const result={revision:catalog.revision,currency:'USD',territory:'USA',updated_at:now,rows:[],note:'USD prices target the US storefront. Apple controls propagation, review and regional availability. Existing subscribers keep their current price. Only implemented mobile features are published.'};
  const token=await sign(env,now);
  async function api(path,body){
   if(!/^\/v[12]\//.test(path))throw Error('Invalid Apple resource');
@@ -45,12 +45,16 @@ export async function syncApplePrices(storage,env,data,{fetcher=fetch,sign=apple
      const localized=(await api('/v1/subscriptions/'+product.id+'/subscriptionLocalizations')).data||[];
      if(!localized.some(l=>l.attributes.locale==='en-US'))await api('/v1/subscriptionLocalizations',payload('subscriptionLocalizations',{name:(feature==='base'?'Basic Studio':'MIDI Comparison')+' '+(term==='monthly'?'Monthly':'Yearly'),locale:'en-US',description:feature==='base'?'MIDI recording, rhythm, voice and worksheet exports.':'Compare two local MIDI parts. Basic Studio required.'},{subscription:rel('subscriptions',product.id)}));
     }
+    if(term!=='lifetime'){
+     const plans=(await api('/v1/subscriptions/'+product.id+'/planAvailabilities')).data||[];
+     if(!plans.some(p=>p.attributes.planType==='UPFRONT'))await api('/v1/subscriptionPlanAvailabilities',payload('subscriptionPlanAvailabilities',{planType:'UPFRONT',availableInNewTerritories:false},{subscription:rel('subscriptions',product.id),availableTerritories:{data:[{type:'territories',id:'USA'}]}}));
+    }
     const points=(await api((term==='lifetime'?'/v2/inAppPurchases/':'/v1/subscriptions/')+product.id+'/pricePoints?filter[territory]=USA&limit=8000')).data||[];
     const point=points.find(p=>cents(p.attributes.customerPrice)===amount);
     if(!point){result.rows.push({feature,term,productId,state:'needs-price-point',requested_minor:amount,message:'Apple has no exact matching USD price point. No price was substituted.'});continue;}
     if(term==='lifetime'){
      await api('/v1/inAppPurchasePriceSchedules',{data:{type:'inAppPurchasePriceSchedules',relationships:{inAppPurchase:rel('inAppPurchases',product.id),baseTerritory:rel('territories','USA'),manualPrices:{data:[{type:'inAppPurchasePrices',id:'${price1}'}]}}},included:[{type:'inAppPurchasePrices',id:'${price1}',attributes:{startDate:null,endDate:null},relationships:{inAppPurchaseV2:rel('inAppPurchases',product.id),inAppPurchasePricePoint:rel('inAppPurchasePricePoints',point.id)}}]});
-    }else await api('/v1/subscriptionPrices',payload('subscriptionPrices',{startDate:null,preserveCurrentPrice:true},{subscription:rel('subscriptions',product.id),territory:rel('territories','USA'),subscriptionPricePoint:rel('subscriptionPricePoints',point.id)}));
+    }else await api('/v1/subscriptionPrices',payload('subscriptionPrices',{startDate:null,preserveCurrentPrice:true,planType:'UPFRONT'},{subscription:rel('subscriptions',product.id),territory:rel('territories','USA'),subscriptionPricePoint:rel('subscriptionPricePoints',point.id)}));
     result.rows.push({feature,term,productId,apple_id:product.id,state:'submitted',price_minor:amount,product_state:product.attributes.state||'DRAFT',message:'Price submitted to Apple. Review, metadata and regional availability may still be required.'});
    }catch(e){result.rows.push({feature,term,productId,state:'error',message:e.message});}
    await storage.put(APPLE_PRICES_KEY,result);
