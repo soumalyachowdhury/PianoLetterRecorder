@@ -207,7 +207,7 @@ export default {
   if(path==='/vst'&&request.method==='GET')return vstPage(env);
   if(path.startsWith('/downloads/')&&['GET','HEAD'].includes(request.method)){
     const key=decodeURIComponent(path.slice('/downloads/'.length));
-    if(!/^releases\/[0-9]+(?:\.[0-9]+){1,3}\/[A-Za-z0-9_.-]+$/.test(key)||!env.RELEASE_FILES)return reply({error:'File unavailable'},404);
+    if(!/^releases\/(?:vst\/)?[0-9]+(?:\.[0-9]+){1,3}\/[A-Za-z0-9_.-]+$/.test(key)||!env.RELEASE_FILES)return reply({error:'File unavailable'},404);
     const object=await env.RELEASE_FILES.get(key);
     if(!object){
       const index=await env.RELEASE_FILES.get(key+'.parts.json');if(!index)return reply({error:'File unavailable'},404);
