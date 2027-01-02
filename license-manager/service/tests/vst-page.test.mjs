@@ -15,7 +15,9 @@ test('an unreleased Master Mic does not hide existing downloads or create guide 
 });
 
 test('Master Mic appears only after its own release exists',async()=>{
- const release={version:'0.1.1',artifacts:{'windows-x64':{}}};
+ const release={version:'0.1.1',artifacts:{'windows-x64':{}},documentation:{help:{url:'https://example.invalid/real-master-guide.pdf'},video:{url:'https://example.invalid/real-master-video.mp4'}}};
  const html=await(await vstPage(environment(release))).text();
- assert.match(html,/Melodiverse Master Mic/);assert.match(html,/\/download\/vst\/melodiverse-master-mic\/windows-x64/);assert.match(html,/VST-Master-Mic-0.1.1-Illustrated-Guide.pdf/);
+ assert.match(html,/Melodiverse Master Mic/);assert.match(html,/\/download\/vst\/melodiverse-master-mic\/windows-x64/);assert.match(html,/https:\/\/example.invalid\/real-master-guide.pdf/);assert(!html.includes('VST-Master-Mic-0.1.1-Illustrated-Guide.pdf'));
+ const unsafe={...release,documentation:{help:{url:'javascript:alert(1)'},video:{url:'https://user:pass@example.invalid/video.mp4'}}};
+ const unsafeHtml=await(await vstPage(environment(unsafe))).text();const masterCard=unsafeHtml.match(/<article><h2>Melodiverse Master Mic<\/h2>[\s\S]*?<\/article>/)[0];assert(!masterCard.includes('javascript:alert'));assert(!masterCard.includes('user:pass')); 
 });
