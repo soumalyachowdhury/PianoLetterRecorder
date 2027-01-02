@@ -13,10 +13,10 @@ class Element {
 }
 const ids = ['meetingMicDevice','meetingMicStart','meetingMicStop','meetingMicPlayback','meetingMicStatus'];
 const el = Object.fromEntries(ids.map(id => [id, new Element()]));
-let stopped = 0, constraints, timeout, permissionDenied = false, onPageHide;
+let stopped = 0, constraints, timeout, permissionDenied = false, onPageHide, activeRecorder;
 const stream = {getTracks: () => [{stop: () => stopped++}]};
 class Recorder {
-  constructor() { this.state='inactive'; this.mimeType='audio/webm'; }
+  constructor() { this.state='inactive'; this.mimeType='audio/webm'; activeRecorder=this; }
   start() { this.state='recording'; }
   stop() { this.state='inactive'; this.ondataavailable({data: {size: 4}}); this.onstop(); }
 }
@@ -43,6 +43,7 @@ vm.runInNewContext(html.slice(startOfTest,endOfTest),context);
   el.meetingMicStop.handlers.click();
   assert.strictEqual(stopped,1);
   assert.strictEqual(el.meetingMicPlayback.src,'blob:local-test');
+  assert.strictEqual(el.meetingMicPlayback.hidden,false);
   assert.match(el.meetingMicStatus.textContent,/locally/);
   el.meetingMicDevice.value='mic1';
   await el.meetingMicStart.handlers.click();
@@ -55,7 +56,12 @@ vm.runInNewContext(html.slice(startOfTest,endOfTest),context);
   assert.strictEqual(el.meetingMicStart.disabled,false);
   permissionDenied=false;
   await el.meetingMicStart.handlers.click();
+  activeRecorder.onerror();
+  activeRecorder.stop();
+  assert.match(el.meetingMicStatus.textContent,/recording failed/i);
+  assert.strictEqual(el.meetingMicPlayback.hidden,true);
+  await el.meetingMicStart.handlers.click();
   onPageHide();
-  assert.strictEqual(stopped,3);
+  assert.strictEqual(stopped,4);
   console.log('local conferencing microphone UI tests passed');
 })().catch(error => {console.error(error);process.exitCode=1;});
