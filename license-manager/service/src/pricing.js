@@ -22,8 +22,15 @@ export async function savePricing(storage,data){
 
 const VST_KEY='commerce:vst-pricing:v1';
 const vstIds=Object.keys(VST_PRODUCTS);
-export const emptyVstCatalog=()=>({currency:'USD',revision:0,prices:Object.fromEntries(vstIds.map(id=>[id,Object.fromEntries(TERMS.map(t=>[t,null]))])),checkoutEnabled:false});
-export async function readVstPricing(storage){return await storage.get(VST_KEY)||emptyVstCatalog();}
+const masterId='melodiverse-master-mic';
+const masterDefaults=()=>({monthly:100,yearly:1000,lifetime:2000});
+export const emptyVstCatalog=()=>({currency:'USD',revision:0,prices:Object.fromEntries(vstIds.map(id=>[id,id===masterId?masterDefaults():Object.fromEntries(TERMS.map(t=>[t,null]))])),checkoutEnabled:false});
+export async function readVstPricing(storage){
+ const saved=await storage.get(VST_KEY);
+ if(!saved)return emptyVstCatalog();
+ if(!saved.prices||typeof saved.prices!=='object'||Array.isArray(saved.prices))throw new TypeError('Invalid VST price catalog');
+ return Object.hasOwn(saved.prices,masterId)?saved:{...saved,prices:{...saved.prices,[masterId]:masterDefaults()}};
+}
 export async function saveVstPricing(storage,data){
  if(!Number.isSafeInteger(data.revision)||data.currency!=='USD'||!data.prices||Object.keys(data.prices).length!==vstIds.length)throw new TypeError('Provide all current VST prices in USD');
  const prices={};

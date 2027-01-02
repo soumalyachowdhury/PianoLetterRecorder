@@ -4,21 +4,24 @@ const descriptions={
  'melodiverse-instruments':'Twelve instrument tones with gain, sustain, mellow/bass shaping, modulation and expression.',
  'melodiverse-vocal-space':'Seven voice and audio presets with EQ, compression, reverb, delay and dry/wet controls.',
  'melodiverse-transcribe':'Record DAW input or selected other apps. Stop saves WAV and MP3; lyrics and musical notes are generated only when requested after recording.',
- 'melodiverse-audio-to-midi':'Create editable MIDI, basic chords and PDF/text note references from captured or imported audio.'
+ 'melodiverse-audio-to-midi':'Create editable MIDI, basic chords and PDF/text note references from captured or imported audio.',
+ 'melodiverse-master-mic':'Send your DAW master mix to the Piano Letter Recorder virtual microphone.'
 };
-const mediaNames={'melodiverse-instruments':'Instruments','melodiverse-vocal-space':'Vocal-Space','melodiverse-transcribe':'Capture-Transcribe','melodiverse-audio-to-midi':'Audio-to-MIDI'};
+const mediaNames={'melodiverse-instruments':'Instruments','melodiverse-vocal-space':'Vocal-Space','melodiverse-transcribe':'Capture-Transcribe','melodiverse-audio-to-midi':'Audio-to-MIDI','melodiverse-master-mic':'Master-Mic'};
 const targets={'windows-x64':'Windows x64','macos-arm64':'Mac Apple Silicon','macos-x64':'Mac Intel'};
 const money=n=>Number.isSafeInteger(n)?'$'+(n/100).toFixed(n%100?2:0):'Not set';
 export async function vstPage(env){
  const stub=env.LICENSES.get(env.LICENSES.idFromName('registry-v1'));
  const catalog=await(await stub.fetch('https://registry/public/vst-pricing')).json();
- const releases=await Promise.all(Object.keys(VST_PRODUCTS).map(async id=>{const data=await(await stub.fetch('https://registry/releases/vst/'+id+'/latest')).json();return data.release?.payload;}));
+ const entries=await Promise.all(Object.entries(VST_PRODUCTS).map(async ([id,name])=>{const data=await(await stub.fetch('https://registry/releases/vst/'+id+'/latest')).json();return {id,name,release:data.release?.payload};}));
+ const visible=entries.filter(({id,release})=>id!=='melodiverse-master-mic'||Boolean(release));
+ const releases=visible.map(entry=>entry.release);
  const published=releases.every(Boolean),documentation=releases.find(Boolean)?.documentation;
  const version=releases.find(Boolean)?.version||'0.1.0';
  const modern=v=>{const n=String(v||'0').split('.').map(Number);return n[0]>0||n[1]>1||(n[1]===1&&n[2]>=1);};
  const automatic=releases.every(r=>modern(r?.version));
- const cards=Object.entries(VST_PRODUCTS).map(([id,name],i)=>{
-  const release=releases[i],prices=catalog.prices?.[id]||{};
+ const cards=visible.map(({id,name,release})=>{
+  const prices=catalog.prices?.[id]||{};
   const mediaVersion=release?.version||'0.1.0';
   const media='/downloads/releases/vst/'+mediaVersion+'/VST-'+mediaNames[id]+'-'+mediaVersion;
   const description=modern(release?.version)&&id==='melodiverse-instruments'?'Fifteen tones with realistic portraits, including bass guitar, cello and accordion; gain, sustain, tone smoothness, bass warmth and modulation.':modern(release?.version)&&id==='melodiverse-transcribe'?'Record host input or all other apps automatically, excluding this host DAW. Optional source filtering; Stop saves WAV and MP3, with lyrics and MIDI generated only on request.':descriptions[id];
